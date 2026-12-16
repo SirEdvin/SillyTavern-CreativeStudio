@@ -120,6 +120,7 @@ details when you need them, then use **Export & use** to download a card or send
 | Set an accent or speech quirk | **Voice → Voice direction — highest priority**. This steers AI-written dialogue and openings ahead of other voice/style clues. |
 | Check or adjust a remix's length | Open the new character → **Remix · word counts**. Actual counts update as you edit; short fields are marked **Below minimum**. |
 | Upload a portrait or generate pictures | Open a character → **Pictures**. Write a **Picture prompt** (or use **Help write prompt**) and press **Generate picture**. **Upload portrait…** adds an existing image. |
+| Choose what the AI reads for a picture prompt | **Pictures → Help write prompt** starts with only **Name** and **Description** checked. Select any populated fields to send in full, optionally include the current draft as style guidance, then press **Write prompt**. |
 | Make expression sprites | **Pictures → Expressions — same character, different moods**. Check the reference portrait, choose a face adapter, then **Generate one expression** before making a set. Needs ComfyUI and adapter models. |
 | Set up an image generator | **AI setup → Images**; select ComfyUI or SillyTavern Image Generation |
 | Illustrate the current conversation from the character's portrait | **AI setup → Images → NanoGPT**, then the linked character's **Pictures → Illustrate current scene** |

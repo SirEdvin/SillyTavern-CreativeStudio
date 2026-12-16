@@ -5,6 +5,7 @@ import { FAMILIES, EXPRESSIONS, CORE_EXPRESSIONS, randomSeed, characterPrompt, c
 import { useAiTask, AiStatus } from './ai.js';
 import { ImageSetup } from './image-setup.js';
 import { contentOf, imageRating } from '../core/content.js';
+import { picturePromptFields } from '../core/field-context.js';
 import { findArtifact, editArtifactField } from '../core/project.js';
 import { stSpriteFolder } from '../st/live.js';
 import { saveMedia, saveCharacterPicture, mediaBytes, toPngBytes } from './media.js';
@@ -36,10 +37,28 @@ const MOOD_FAMILY = Object.fromEntries(Object.entries(MOOD_FAMILIES).flatMap(([f
 const MOOD_RANK = Object.fromEntries(Object.values(MOOD_FAMILIES).flat().map((l, i) => [l, i]));
 const moodOrder = labels => [...labels].sort((a, b) => (MOOD_RANK[a] ?? 99) - (MOOD_RANK[b] ?? 99));
 
+function PicturePromptPicker({ card, draft, onClose, onWrite }) {
+    const [selected, setSelected] = useState(['name', 'description']);
+    const [useDraft, setUseDraft] = useState(false);
+    const fields = picturePromptFields(card);
+    const sources = fields.map(([key]) => key).filter(key => selected.includes(key));
+    return html`<${Modal} title="Help write prompt" onClose=${onClose} footer=${html`
+        <${Button} label="Cancel" onClick=${onClose} />
+        <${Button} kind="primary" label="Write prompt" disabled=${!sources.length}
+            onClick=${() => onWrite(sources, useDraft)} />`}>
+        <p>Choose which fields to send to the writing AI. It will update the character’s appearance and picture prompts, not generate an image.</p>
+        <div class="cs-grid">${fields.map(([key, label]) => html`<${Toggle} key=${key} label=${label} checked=${selected.includes(key)}
+            onChange=${checked => setSelected(checked ? [...selected, key] : selected.filter(k => k !== key))} />`)}</div>
+        ${!sources.length && html`<div role="status">${fields.length ? 'Select at least one field.' : 'Add a name or description to the card first.'}</div>`}
+        ${draft.prompt.trim() && html`<${Toggle} label="Use the current picture prompt as style guidance" checked=${useDraft} onChange=${setUseDraft} />`}
+    </${Modal}>`;
+}
+
 export function CharacterPictures({ store, env, project, ch }) {
     const ai = useAiTask(store);
     const [busy, setBusy] = useState('');
     const [setupOpen, setSetupOpen] = useState(false);
+    const [pickerOpen, setPickerOpen] = useState(false);
     const [result, setResult] = useState('');
     const [error, setError] = useState('');
     const [sceneStatus, setSceneStatus] = useState('');
@@ -130,10 +149,10 @@ export function CharacterPictures({ store, env, project, ch }) {
         finally { setBusy(''); }
     };
 
-    const writePrompts = async (fillDraft = true) => {
+    const writePrompts = async (contextFields, useDraft) => {
         const current = currentCharacter();
         const before = pictureDraft(current);
-        const r = await ai.run('media.prompts', { card: current.card, style: before.prompt, promptStyle });
+        const r = await ai.run('media.prompts', { card: current.card, contextFields, style: useDraft ? before.prompt : '', promptStyle });
         if (!r) return null;
         currentCharacter();
         store.update(p => {
@@ -141,7 +160,7 @@ export function CharacterPictures({ store, env, project, ch }) {
             let n = editArtifactField(p, 'characters', ch.id, 'imagePrompts', r.value.prompts.map(x => ({ ...x, model: r.generation.label })), { actor: 'ai', summary: 'AI image prompts' });
             if (r.value.appearance) n = editArtifactField(n, 'characters', ch.id, 'appearance', r.value.appearance, { actor: 'ai', summary: 'AI appearance' });
             // A late AI response must not overwrite words the author typed while it was running.
-            if (fillDraft && JSON.stringify(pictureDraft(latest)) === JSON.stringify(before)) {
+            if (JSON.stringify(pictureDraft(latest)) === JSON.stringify(before)) {
                 const suggestion = r.value.prompts.find(pr => pr.purpose === before.purpose) ?? r.value.prompts[0];
                 if (suggestion) n = editArtifactField(n, 'characters', ch.id, 'pictureDraft', { ...before, ...suggestion }, { actor: 'ai', summary: 'Drafted picture prompt' });
             }
@@ -325,7 +344,7 @@ export function CharacterPictures({ store, env, project, ch }) {
                 onChange=${prompt => setDraft({ prompt })} />
             <div class="cs-picture-actions">
                 <${Button} kind="primary" icon="image" label=${busy === 'picture' ? 'Generating picture…' : 'Generate picture'} onClick=${() => run('picture', () => paintOne({ ...draft }))} disabled=${!!busy || portraitLoading || ai.busy || !ready || !draft.prompt.trim()} />
-                <${Button} icon="wand-magic-sparkles" label=${busy === 'prompt' ? 'Writing prompt…' : 'Help write prompt'} onClick=${() => run('prompt', () => writePrompts())} disabled=${!!busy || ai.busy} />
+                <${Button} icon="wand-magic-sparkles" label=${busy === 'prompt' ? 'Writing prompt…' : 'Help write prompt'} onClick=${() => setPickerOpen(true)} disabled=${!!busy || ai.busy} />
                 <span class="cs-muted cs-small">Prompt help writes words; Generate picture makes the image.</span>
             </div>
             <div class=${cx('cs-small', !ready ? 'cs-warn-text' : 'cs-muted')}>
@@ -344,6 +363,8 @@ export function CharacterPictures({ store, env, project, ch }) {
                     <p class="cs-muted cs-small">NanoGPT reference editing and FLUX Kontext can use the portrait. Uncheck to deliberately generate a new picture from text; failed NanoGPT reference edits never fall back silently.</p>`}
             </${Section}>
         </section>
+        ${pickerOpen && html`<${PicturePromptPicker} key=${ch.id} card=${ch.card} draft=${draft} onClose=${() => setPickerOpen(false)}
+            onWrite=${(fields, useDraft) => { setPickerOpen(false); run('prompt', () => writePrompts(fields, useDraft)); }} />`}
         ${setupOpen && html`<${Modal} title="Image generation settings" onClose=${() => setSetupOpen(false)}><${ImageSetup} env=${env} /><div class="cs-row"><${Button} kind="primary" label="Done — back to picture" onClick=${() => setSetupOpen(false)} /></div></${Modal}>`}
         ${prompts.length > 0 && html`<${Section} title=${`Saved prompt ideas (${prompts.length})`} open=${false}>
             <p class="cs-muted cs-small">Choose an idea to put it in the prompt box above. You can edit it before generating.</p>

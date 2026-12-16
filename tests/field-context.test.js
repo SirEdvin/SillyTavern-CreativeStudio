@@ -77,6 +77,20 @@ test('field context survives save/reopen, is isolated by field and character, an
     assert.throws(() => context.args(), /no longer open/);
 });
 
+test('picture prompt help sends only selected sources, without changing automatic project prompts', () => {
+    const { ch } = fixture();
+    ch.card.data.tags = ['tag_UNIQUE_VALUE'];
+    const prompt = contextFields => buildTask('media.prompts', { card: ch.card, contextFields }).user;
+    for (const fields of [['name', 'description'], ['scenario', 'tags', 'alternate_greetings'], ['nickname'], []]) {
+        const user = prompt(fields);
+        for (const key of [...CHARACTER_FIELD_ORDER.map(([key]) => key), 'nickname', 'tags']) {
+            assert.equal(user.includes(String(ch.card.data[key])), fields.includes(key), key);
+        }
+    }
+    assert.ok(prompt().includes(ch.card.data.personality));
+    assert.ok(!prompt().includes(ch.card.data.alternate_greetings[0]));
+});
+
 test('alternate opening generation uses selected earlier fields and current openings without later metadata', () => {
     const { ch } = fixture();
     const { user } = buildTask('character.greetings', { card: ch.card, contextFields: ['description'], direction: 'MY_DIRECTION' });
