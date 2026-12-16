@@ -47,6 +47,7 @@ export function createProject(name = 'Untitled project') {
         media: [],
         playtests: [],
         proposals: [],
+        adjustmentChats: {},
         history: [],
         liveBackups: [],
         regexFixtures: [],
@@ -63,6 +64,40 @@ export function migrateProject(doc) {
     for (const k of Object.keys(base)) if (p[k] === undefined) p[k] = base[k];
     if (p.version > PROJECT_VERSION) p._newerVersionWarning = `Saved by a newer studio (v${p.version}); unknown data is preserved but may not be editable.`;
     return p;
+}
+
+export function adjustmentChat(p, id) {
+    const chats = p.adjustmentChats;
+    if (!chats || typeof chats !== 'object' || Array.isArray(chats) || !Object.hasOwn(chats, id)) return null;
+    const chat = chats[id];
+    if (chat?.projectId !== p.id || chat.characterId !== id || !Array.isArray(chat.turns)
+        || !chat.turns.every(t => ['user', 'assistant', 'decision'].includes(t?.role) && typeof t.text === 'string')) return null;
+    const draft = chat.preview;
+    if (draft !== null && (draft?.projectId !== p.id || draft.characterId !== id || typeof draft.request !== 'string'
+        || !['edit', 'move'].includes(draft.mode) || !Array.isArray(draft.changes) || !draft.changes.length
+        || !draft.changes.every(c => typeof c?.target === 'string' && Object.hasOwn(c, 'before') && Object.hasOwn(c, 'after')))) return null;
+    return chat;
+}
+
+// Only whole-project restoration can transfer a conversation to another project ID.
+export function ownedAdjustmentChats(p, projectId = p.id) {
+    const chats = [];
+    for (const id of Object.keys(p.adjustmentChats ?? {})) {
+        const chat = adjustmentChat(p, id);
+        if (!id || !chat || p.characters.filter(c => c.id === id).length !== 1) continue;
+        chats.push([id, { ...chat, projectId, preview: chat.preview && { ...chat.preview, projectId } }]);
+    }
+    return Object.fromEntries(chats);
+}
+
+export function pendingAdjustment(p, id) {
+    return adjustmentChat(p, id)?.preview ?? null;
+}
+
+export function withAdjustment(p, id, turns, preview) {
+    const previous = adjustmentChat(p, id)?.turns ?? [];
+    const chat = { projectId: p.id, characterId: id, turns: [...previous, ...turns], preview };
+    return { ...p, modified: now(), adjustmentChats: { ...p.adjustmentChats, [id]: chat } };
 }
 
 /** Find an artifact anywhere in a project. */
@@ -215,6 +250,8 @@ export function isUntouchedBlank(c, project = null) {
     const { history, characters, ...rest } = project;
     return !JSON.stringify(rest).includes(c.id) && !characters.some(x => x.id !== c.id && JSON.stringify(x).includes(c.id));
 }
+
+export const newLorebookArtifact = name => ({ id: uid('lb'), name, data: { entries: {} }, origin: { kind: 'new' } });
 
 /** New character artifact wrapper. */
 export function newCharacter(name = 'New character', card = null, extras = {}) {

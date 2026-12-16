@@ -2,7 +2,7 @@
 import { findArtifact, upsertArtifact, linkedStAvatar } from '../core/project.js';
 import { embeddedPath } from '../core/charx.js';
 import { isPng } from '../core/png.js';
-import { listStCharacters, getStCharacter, exportStCharacterPng } from '../st/live.js';
+import { listStCharacters, getStCharacter, exportStCharacterPng } from './live.js';
 import { saveMedia } from './media.js';
 
 const requests = new WeakMap();

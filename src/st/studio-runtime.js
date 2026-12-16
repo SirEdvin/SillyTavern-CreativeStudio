@@ -1,6 +1,6 @@
 // Shared persistence/store, initialized without mounting or navigating the Studio UI.
 import { createEnvironment, stContext } from './env.js';
-import { createStore } from '../ui/store.js';
+import { createStore } from '../core/store.js';
 import { createProject } from '../core/project.js';
 import { attachSettingsBackup } from './studio-settings.js';
 import { initNanoKeyStore } from './nano-key-store.js';
@@ -16,7 +16,7 @@ export function getStudioRuntime() {
         const restored=await attachSettingsBackup(stContext(),env.storage).catch(()=>[]);
         await initNanoKeyStore(stContext()).catch(()=>{});
         const last=await env.storage.loadLastProject().catch(()=>null);
-        const store=createStore(last??withDefaultCreationModel(createProject('My first project')),{sticky:['generationRuns','workspace']});
+        const store=createStore(last??withDefaultCreationModel(createProject('My first project')),{sticky:['generationRuns','workspace','adjustmentChats']});
         env.attachStore(store);
         return {env,store,restored};
     })().catch(error=>{initializing=null;throw error});

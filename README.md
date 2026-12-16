@@ -113,11 +113,13 @@ details when you need them, then use **Export & use** to download a card or send
 |---|---|
 | Import a PNG, CHARX or JSON card | **Home → Import a card**, or drop the file into the studio |
 | Improve a character already in SillyTavern | **Home → From SillyTavern**, or the feather in ST's character panel |
+| Retry a failed generation step | **Home → Generate with AI → Retry** beside the failed step. Review issues under **Home → Project checks**. |
 | Generate from an idea | **Home → Generate with AI**; choose **Character & openings**, **Character & world**, or **Complete toolkit** |
 | Change which SillyTavern card a draft updates | **Export & use → Change linked character…**. Search by name, filename or tag. **Unlink character** keeps the draft independent. |
 | Create someone new from two existing characters | **Characters → Remix two characters**; choose two imported cards, set optional locks and word minimums, then **Generate new character** |
 | Create a character from a picture | **Characters → From picture…**; pick a portrait. A vision model writes the name and description (appearance first); the picture becomes the avatar and the appearance reference for later pictures. Needs a Chat Completion creation profile with a vision-capable model. |
 | Write or revise a field with AI | **Ask AI** beside the field; enter your direction, check which earlier fields to include, and choose **Add to it**, **Rewrite**, or **3 takes** |
+| Revise a character and its lore together | Open **Adjust with AI** on the character. Ask a question or describe a change. Review the card and linked lorebook together, then choose **Apply changes** or **Discard**, even in hands-free mode. One **Undo** reverses the whole edit. Publishing to SillyTavern is separate. |
 | Set an accent or speech quirk | **Voice → Voice direction — highest priority**. This steers AI-written dialogue and openings ahead of other voice/style clues. |
 | Check or adjust a remix's length | Open the new character → **Remix · word counts**. Actual counts update as you edit; short fields are marked **Below minimum**. |
 | Upload a portrait or generate pictures | Open a character → **Pictures**. Write a **Picture prompt** (or use **Help write prompt**) and press **Generate picture**. **Upload portrait…** adds an existing image. |
@@ -132,8 +134,10 @@ details when you need them, then use **Export & use** to download a card or send
 | Edit the studio's AI instructions | **Advanced tools → AI instructions** |
 | Try a character before exporting | **Try a conversation**; select a character and connection, then **Start conversation** |
 
+**Studio tools** holds AI setup, Undo, Redo, the field edit mode, content level, Help and Find. **Character tools** holds the writing model, advanced tabs and Delete character. **Project items** shows or hides the library.
+
 **Help** is searchable and can take you to the relevant screen. **Find** / **Ctrl+K** jumps to items and actions.
-On small screens, **Project items** opens the sidebar. The character editor's **Advanced** button reveals prompt
+Open **Character tools** for prompt
 overrides, metadata, extension data and compatibility checks.
 
 ### Delete an item and undo it
@@ -144,7 +148,7 @@ saved versions; custom prompts and regex have their own Delete controls. The con
 explains what is included. Built-in prompt slots can be disabled with their checkbox instead of deleted.
 
 These actions remove the **project copy**; they do not delete installed SillyTavern items. Choose **Undo** in the
-notification to restore the deletion. The top-bar **Undo** remains available after the notification closes.
+notification to restore the deletion. **Studio tools → Undo** remains available after the notification closes.
 Undo history is for the current open project session; snapshots and project bundles preserve project data for
 longer-term recovery. They still reference media files stored in SillyTavern: back up those files separately too.
 
@@ -189,13 +193,13 @@ and **Discard** removes everything it made.
 
 ### Choose how AI edits land
 
-| | **AI edits directly** (default) | **Review AI edits** |
+| | **Direct field edits** (default) | **Review field edits** |
 |---|---|---|
 | Field edits and other proposal-based AI actions | Land in your project immediately | Wait as proposals in the inspector |
 | You | Read, play, undo anything with Ctrl+Z | Accept, revise or reject each change, with a diff |
 | Good for | "Just make me something good" | Polishing a card you care about |
 
-Toggle the mode with **AI edits directly / Review AI edits** in the top bar. **3 takes** always offers a choice.
+Toggle the mode with **Direct field edits / Review field edits** in Studio tools. **3 takes** always offers a choice. **Adjust with AI** always requires one decision for the entire preview and never publishes to SillyTavern.
 The multi-step generator writes its selected stages into the project in either mode; it takes a snapshot before
 starting and supports Undo and Discard. When **Build the rest for me** develops an existing character, its final
 polish offers fixes for review instead of replacing your writing. AI changes record their model and prompt history.
@@ -474,7 +478,7 @@ workshop has its own **AI buttons** for when you only want one piece.
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/assets/shots/stage.webp" alt="Images tab: the character's transparent joy sprite standing inside the painted workshop scene, above the prompts" />
+<img src="docs/assets/shots/stage.webp" alt="Pictures tab: the character's transparent joy sprite standing inside the painted workshop scene, above the prompts" />
 <b>Character → Pictures</b>: the earlier screenshot shows the stage. The current page starts with the character's current portrait, followed by an editable prompt and <i>Generate picture</i>; the stage is inside <i>Expression sprites</i>.
 </td>
 <td valign="top">
@@ -501,7 +505,7 @@ workshop has its own **AI buttons** for when you only want one piece.
 
 | Area | What you can do |
 |---|---|
-| **Home** | Import, bring in, write or generate a character; choose generation scope; review project checks and links. **Project details & notes → Download project bundle…** exports ST-native files plus a re-importable project. **Use in SillyTavern…** opens the application plan; supported updates record live backups. |
+| **Home** | Import, bring in, write or generate a character; choose generation scope; review project checks and links. **Project details & notes → Download private backup…** exports ST-native files plus a re-importable project. **Use in SillyTavern…** opens the application plan; supported updates record live backups. |
 | **Characters** | Write, Openings, Voice, Pictures, World and Export & use; a basics checklist; **Ask AI** for additive edits, rewrites or three takes; **Build the rest for me** and **Critique & fix**. Advanced tabs retain the full V3 fields, embedded lore, metadata, assets, extensions and compatibility checks. Import PNG/CHARX/JSON; upload a portrait; export PNG, CHARX or JSON; create or update a SillyTavern character with linked lore. |
 | **World** | Build linked lorebooks; steer entry content with **Ask AI**; entry controls, checks and **activation preview**; extraction from text or chat; contradiction and gap audit; trigger-word suggestions. |
 | **Advanced tools → Writing presets** | Generate a preset from goals or from the project; Chat Completion Prompt Manager editor (order, enable, roles, relative/in-chat depth, triggers, forbid overrides, divider markers used by large community presets); samplers and formatting; assembled-prompt preview with token counts from ST's tokenizer; **live dry run**; AI critique; versions and compare; Text Completion instruct/context/system-prompt/reasoning templates rendered by **SillyTavern's own functions**; connection profiles shown as *selections*, separate from preset contents |
@@ -524,7 +528,7 @@ can chat, the studio can create.
   local server through *Custom (OpenAI-compatible)*). The studio sends a JSON schema, which most providers honour,
   and it parses and repairs the answer either way.
 - **Text Completion** works too. The studio asks for JSON by instruction and repairs what comes back.
-- **Want a different model for writing than for playing?** Click **AI setup** in the top bar (or
+- **Want a different model for writing than for playing?** Click **Studio tools → AI setup** (or
   *＋ Add a provider…* in any *Creation model* menu). Pick OpenRouter, OpenAI, Claude, Google AI Studio, DeepSeek,
   Mistral, Groq, xAI, **LM Studio**, **Ollama** or any OpenAI-compatible server. Paste a key, or reuse one already
   stored in SillyTavern, then load the provider's real model list, pick one and save. A **Test** button checks the
@@ -535,6 +539,8 @@ can chat, the studio can create.
 > *Connection Manager* profile referring to that key by id, rather than copying the key into the project.
 > SillyTavern's active chat key is preserved. Project bundles can contain imported connection-profile fields,
 > including custom URLs: do not put credentials in URLs, and inspect those fields before sharing a bundle.
+> The private, re-importable ZIP (`project.studio.json`) includes history and keeps **Adjust with AI** conversations and pending edits.
+> Share the native card and World Info files instead if you only want to share approved content.
 
 **Earlier end-to-end runs:** DeepSeek V3.1 via OpenRouter (full roleplay in about five minutes), and a local qwen3 8B
 through Ollama (slow on CPU, but complete). The 0.3 usability checks did not make paid model or image-generation
@@ -546,10 +552,10 @@ requests; see [verification details](docs/STATUS.md).
 
 - **Projects first.** Editing a project does not update installed SillyTavern characters or tools. Applying a
   project, creating or updating a character, and installing sprites or scripts are explicit actions.
-- **Backups.** Supported live updates record a backup that can be restored from the inspector. Expression-sprite
+- **Backups.** Home requires a listed Studio project snapshot before bulk apply. It does not roll back live data. Restore supported live updates separately from Inspector → Snapshots → Live SillyTavern backups. Expression-sprite
   installation and Quick Reply installation through Home's application plan do not save the previous files or set;
   back up existing expressions and Quick Reply sets before replacing them through those paths.
-- **Undo project edits.** Use **Undo** in the top bar, or Ctrl+Z / Ctrl+Y outside text fields. Advanced-item
+- **Undo project edits.** Use **Studio tools → Undo**, or Ctrl+Z / Ctrl+Y outside text fields. Advanced-item
   deletion also offers Undo in its notification. Undo history resets when loading a project; snapshots provide
   longer-term recovery. Undo does not reverse an install or update in SillyTavern; restore a live backup where one
   was recorded, or your own backup for the installation exceptions above.
@@ -590,7 +596,7 @@ point of view, card type) nudge it without asking you to write anything.
 <details>
 <summary><b>It keeps toning my story down. Can I change what it tells the AI?</b></summary>
 <br />
-Yes. Set the project's content level with the pill in the top bar (<i>Mature themes</i> is the default, <i>Adult</i>
+Yes. Set the project's content level with the pill in Studio tools (<i>Mature themes</i> is the default, <i>Adult</i>
 allows explicit content), and open <b>Advanced tools → AI instructions</b> to read or rewrite the editable writing instructions. Your
 versions apply to every project; <b>Reset</b> brings the studio's own back. A cloud model can still refuse on its own
 account; if one does, pick another writing connection in <b>AI setup</b>.
@@ -628,7 +634,7 @@ confirmation explains shared uses; deletion clears the picture's project referen
 removes the whole character instead. <b>Pictures → Project picture library</b> also has direct delete buttons,
 and opening an image shows which characters use it. The <b>Unused</b> filter finds pictures no character uses;
 <b>Remove unused</b> offers to clear them together. Removing a character also removes pictures only it used.
-Use the top-bar <b>Undo</b> to restore a removal.
+Use <b>Studio tools → Undo</b> to restore a removal.
 </details>
 
 <details>
@@ -660,11 +666,14 @@ About a dozen: one per step, plus the occasional retry or repair. With a fast cl
 <br />
 In your SillyTavern user files (<code>data/&lt;user&gt;/user/files/cstudio-*.json</code>), saved automatically, with media
 next to them. They follow you across browsers on the same SillyTavern. Under <b>Home → Project details &amp; notes</b>,
-<b>Download project bundle…</b> exports project data and ST-native files; <b>Open project or bundle…</b> imports one.
+<b>Download private backup…</b> exports project data and ST-native files; <b>Open project or bundle…</b> imports one.
 The bundle is not a complete portable media backup: the project JSON retains media URLs, and not every gallery
 image or expression is embedded or remapped. Back up the SillyTavern media files too when moving installations.
 Individual PNG cards embed their avatar, and CHARX exports can carry their packaged assets. Autosave saves your
 Studio project; it does not apply its changes to your SillyTavern chat.
+If saving fails, use Retry save or Ctrl+S. Cancel keeps your edits and Undo. Only continue with a browser
+copy when Studio has verified the exact revision: reopen it from the project list in the same browser,
+device and account when the list is available. Clearing site data can erase it. Discard can lose edits.
 </details>
 
 <details>

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TASKS, buildTask, taskSchema } from '../src/ai/tasks.js';
 import { newCharacter, createProject } from '../src/core/project.js';
-import { createStore } from '../src/ui/store.js';
+import { createStore } from '../src/core/store.js';
 import { characterContext } from '../src/ui/field-context.js';
 
 const core = await import('../src/core/remix.js').catch(() => ({}));

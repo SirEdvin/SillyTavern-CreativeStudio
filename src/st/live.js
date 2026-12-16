@@ -8,7 +8,7 @@ import { toSillyTavernShape, V3_ONLY_FIELDS } from '../core/card.js';
 import { jsonDiff } from '../core/diff.js';
 import { spriteFolderFor } from '../core/sprites.js';
 import {openingStorageError} from '../core/opening-illustrations.js';
-import {verifyOpeningImages} from '../ui/opening-assets.js';
+import {verifyOpeningImages} from './opening-assets.js';
 
 const UNSET = '__@@UNSET@@__';
 
@@ -161,11 +161,13 @@ export async function getStWorld(name) {
 }
 
 /** Save a lorebook to ST (creates or overwrites). Returns a backup of the previous content (or null if new). */
-export async function saveStWorld(name, data) {
+export async function saveStWorld(name, data, expected) {
     const ctx = stContext();
     const names = await listStWorlds();
     const existed = names.includes(name);
+    if (expected !== undefined && expected !== existed) throw Error('World Info target changed. Review again.');
     const before = existed ? await getStWorld(name) : null;
+    if (existed && !before?.entries) throw Error('Cannot back up the existing World Info.');
     if (ctx.saveWorldInfo) {
         await ctx.saveWorldInfo(name, clone(data), true);
     } else {
@@ -189,8 +191,8 @@ export async function restoreWorldBackup(backup) {
 export function listStPresets(apiId) {
     const ctx = stContext();
     const pm = ctx.getPresetManager?.(apiId);
-    if (!pm) return [];
-    const all = pm.getAllPresets?.() ?? [];
+    const all = pm?.getAllPresets?.();
+    if (!Array.isArray(all)) throw Error('Preset list unavailable');
     return all.map(p => (typeof p === 'string' ? p : p?.name)).filter(Boolean);
 }
 
@@ -208,12 +210,11 @@ export function getSelectedPresetName(apiId) {
 }
 
 /** Save a preset file through ST's endpoint; returns backup of any existing preset with that name. */
-export async function saveStPreset(apiId, name, preset) {
+export async function saveStPreset(apiId, name, preset, expected) {
     const existing = listStPresets(apiId).includes(name);
-    let before = null;
-    if (existing) {
-        try { before = getStPreset(apiId, name); } catch { before = null; }
-    }
+    if (expected !== undefined && expected !== existing) throw Error('Preset target changed. Review again.');
+    const before = existing ? getStPreset(apiId, name) : null;
+    if (existing && (!before || typeof before !== 'object')) throw Error('Cannot back up the existing preset.');
     await stPost('/api/presets/save', { apiId, name, preset });
     return { backup: { kind: 'preset', apiId, name, data: before, existed: existing, time: new Date().toISOString(), id: uid('bk') }, note: 'Reload SillyTavern or re-select the preset to see changes in its panels.' };
 }
@@ -256,7 +257,8 @@ export async function listStQrSets() {
     const api = qrApi();
     if (api?.listSets) return api.listSets();
     const settings = await stPost('/api/settings/get', {});
-    return (settings.quickReplyPresets ?? []).map(s => s.name);
+    if (!Array.isArray(settings.quickReplyPresets)) throw Error('Quick Reply list unavailable');
+    return settings.quickReplyPresets.map(s => s.name);
 }
 
 export async function getStQrSet(name) {

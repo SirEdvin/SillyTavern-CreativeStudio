@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProject, newCharacter } from '../src/core/project.js';
-import { createStore } from '../src/ui/store.js';
+import { createStore } from '../src/core/store.js';
 import { illustrateScene } from '../src/st/scene-illustration.js';
 
 function fixture() {

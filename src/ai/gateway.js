@@ -217,6 +217,15 @@ export async function runStructured(ctx, req) {
         meta.durationMs = Date.now() - started;
         return { value: raw, raw, meta };
     }
+    if (req.strict) {
+        let value;
+        try { value = JSON.parse(raw); }
+        catch { throw new AiError('Expected one complete JSON response.', { raw, meta }); }
+        const [error] = validate(schema, value);
+        if (error) throw new AiError(`${error.path}: ${error.message}`, { raw, meta });
+        meta.durationMs = Date.now() - started;
+        return { value, raw, meta };
+    }
     let parsed = extractJson(raw);
     let value = parsed.ok ? coerce(schema, parsed.value) : undefined;
     let errors = parsed.ok ? validate(schema, value) : [{ path: '$', message: parsed.error }];

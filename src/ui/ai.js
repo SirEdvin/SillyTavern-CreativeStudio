@@ -30,24 +30,32 @@ export function useAiTask(store) {
             const { system, user } = buildTask(taskId, args, { overrides: promptOverrides(), content: contentOf(store.get()) });
             const profileId = store.get().settings?.creationProfileId ?? '';
             const result = await runStructured(stContext(), {
-                system, user, schema: taskSchema(task, args), schemaName: task.schemaName, profileId,
-                maxTokens: args?.maxTokens ?? task.maxTokens, signal: ac.signal, onStatus: setStatus, images: args?.images,
+                system, user, schema: taskSchema(task, args), schemaName: task.schemaName, strict: task.strict, profileId,
+                maxTokens: args?.maxTokens ?? task.maxTokens, signal: ac.signal, onStatus: s => {
+                    if (ctrl.current === ac && !ac.signal.aborted) setStatus(s);
+                }, images: args?.images,
             });
+            if (ctrl.current !== ac || ac.signal.aborted) return null;
             setStatus(`Done in ${(result.meta.durationMs / 1000).toFixed(1)}s${result.meta.repaired.length ? ` (repaired: ${result.meta.repaired.join(', ')})` : ''}${result.meta.validationErrors?.length ? ` · ${result.meta.validationErrors.length} schema warning(s)` : ''}`);
             return { ...result, generation: { task: taskId, ...result.meta, prompt: `${system}\n---\n${user}` } };
         } catch (e) {
+            if (ctrl.current !== ac || ac.signal.aborted) return null;
             const err = e instanceof AiError ? e : new AiError(e?.message ?? String(e), { cause: e });
             setError(err);
             setStatus('');
             return null;
         } finally {
-            if (ctrl.current === ac) ctrl.current = null;
-            setBusy(false);
+            if (ctrl.current === ac) {
+                ctrl.current = null;
+                setBusy(false);
+            }
         }
     }, [store]);
 
     const cancel = useCallback(() => {
         ctrl.current?.abort();
+        ctrl.current = null;
+        setBusy(false);
         setStatus('Cancelled.');
     }, []);
 

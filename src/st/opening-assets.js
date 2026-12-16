@@ -2,7 +2,7 @@
 import {openingEntries,normalizeOpeningCard,setOpeningEntry,safeOpeningImageUrl} from '../core/opening-illustrations.js';
 import {validateOpeningPng,MAX_OPENING_IMAGE_BYTES,isOpeningAssetPath,nativeOpeningFolder} from '../core/opening-assets.js';
 import {sha256Hex} from '../core/sha256.js';
-import {stPost} from '../st/env.js';
+import {stPost} from './env.js';
 import {saveMedia,toPngBytes} from './media.js';
 export async function collectOpeningExport(env,project,ch,{sanitize=async name=>(await stPost('/api/files/sanitize-filename',{fileName:name})).fileName,loadLocal=loadLocalOpeningImage}={}){
  const entries=openingEntries(ch.card),openingImages={};if(!Object.keys(entries).length)return {};

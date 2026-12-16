@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { createStore } from '../src/ui/store.js';
+import { createStore } from '../src/core/store.js';
 import { importCard, importAnyFile, dragDecision } from '../src/ui/importer.js';
 import { createProject, newCharacter, upsertArtifact } from '../src/core/project.js';
 import { blankPng } from '../src/core/png.js';
@@ -19,7 +19,7 @@ function fakeEnv() {
         toasts,
         toast: (text, kind) => toasts.push({ text, kind }),
         storage: { saveMedia: async (pid, mid, ext) => `user/files/cstudio-m-${pid}-${mid}.${ext}`, listProjects: async () => [] },
-        saveNow: async () => {},
+        saveNow: async () => ({ where: 'server' }), saveState: () => ({ where: 'server' }), generation: () => 0,
     };
 }
 
@@ -54,7 +54,7 @@ test('a file that is not a card changes nothing and says what the studio can ope
     assert.equal((await importAnyFile(store, env, new File(['{"entries":{}}'], 'world.json'))).kind, 'unknown');
     assert.equal(store.get(), before);
     assert.deepEqual(env.toasts.map(t => t.kind), ['error', 'error']);
-    assert.match(env.toasts[0].text, /no character card inside/);
+    assert.match(env.toasts[0].text, /no character card inside.*Pictures tab/);
     assert.match(env.toasts[1].text, /character cards \(PNG, CHARX or JSON\)/);
 });
 
@@ -99,4 +99,66 @@ test("drag policy: SillyTavern never sees a drag over the studio; files are the 
     assert.deepEqual(dragDecision({ files: true, editable: true }), { stop: true, prevent: true, accept: true });
     assert.deepEqual(dragDecision({ files: false, editable: false }), { stop: true, prevent: true, accept: false }, 'a link dropped on the studio goes nowhere');
     assert.deepEqual(dragDecision({ files: false, editable: true }), { stop: true, prevent: false, accept: false }, 'text dragged into a field lands there');
+});
+
+test('cancelled project file preserves selection content and Undo; incoming failure is not success', async () => {
+    const env = fakeEnv(), store = createStore(createProject('Keep'));
+    store.update(p => ({ ...p, notes: 'mine' }));
+    const before = store.get(), file = new File([JSON.stringify(createProject('Next'))], 'project.studio.json');
+    env.saveNow = env.saveState = () => ({ where: 'failed' });
+    env.decideSave = () => 'cancel';
+    assert.equal((await importAnyFile(store, env, file)).kind, 'cancelled');
+    assert.equal(store.get(), before);
+    assert.ok(store.canUndo());
+    env.decideSave = () => 'discard';
+    assert.equal((await importAnyFile(store, env, file)).kind, 'project');
+    assert.equal(store.get().name, 'Next');
+    assert.equal(env.toasts.length, 0);
+});
+
+test('ZIP and JSON collisions restore only uniquely owned chats; approval stays in the reloaded copy', async () => {
+    const { adjustmentChat, withAdjustment, migrateProject, newLorebookArtifact } = await import('../src/core/project.js');
+    const { captureAdjustment, reviseAdjustment, applyAdjustment } = await import('../src/core/character-adjustment.js');
+    const { buildBundle } = await import('../src/core/bundle.js');
+    const { zipSync } = await import('../vendor/fflate.mjs');
+    const a = newCharacter('Mira'), b = newCharacter('Mira'), book = newLorebookArtifact('Sea');
+    book.data.entries[0] = { uid: 0, comment: 'Old', key: ['old'], content: 'Old' };
+    a.card.data.description = 'Keeper after a shipwreck';
+    a.links.lorebooks = [book.id];
+    let p = { ...createProject('Original'), characters: [a, b], lorebooks: [book] };
+    const preview = reviseAdjustment(captureAdjustment(p, a.id, 'Move'), { mode: 'move', reply: 'Review', edits: [
+        { target: 'description', text: 'Keeper' }, { target: 'entry:0', comment: 'Storm', key: ['rain'], content: 'Shipwreck' }] });
+    p = withAdjustment(withAdjustment(p, a.id, [], preview), b.id, [{ role: 'user', text: 'discussion' }], null);
+    const file = q => new File([JSON.stringify(q)], 'project.studio.json');
+    for (const zip of [false, true]) {
+        const env = fakeEnv(), store = createStore(zip ? p : createProject());
+        env.storage.listProjects = async () => zip ? [] : [{ id: p.id }];
+        let saved;
+        env.saveNow = async () => { saved = JSON.stringify(store.get()); return { where: 'server' }; };
+        const original = JSON.stringify(p);
+        const result = await importAnyFile(store, env, zip ? new File([zipSync(buildBundle(p).files)], 'copy.zip') : file(p));
+        assert.equal(result.kind, 'project');
+        const copy = migrateProject(JSON.parse(saved));
+        assert.notEqual(copy.id, p.id);
+        assert.equal(adjustmentChat(copy, b.id).turns[0].text, 'discussion');
+        const draft = adjustmentChat(copy, a.id).preview;
+        assert.equal(applyAdjustment(copy, a.id, draft).lorebooks[0].data.entries[0].content, 'Shipwreck');
+        copy.lorebooks[0].data.entries[0].content = 'changed';
+        assert.throws(() => applyAdjustment(copy, a.id, draft), /entry:0/);
+        assert.equal(JSON.stringify(p), original);
+    }
+    for (const mutate of [q => q.characters.push(a), q => q.adjustmentChats[a.id].projectId = 'foreign',
+        q => q.adjustmentChats[a.id].preview.characterId = b.id, q => q.adjustmentChats[a.id].preview.projectId = 'foreign']) {
+        const q = structuredClone(p), store = createStore(p), env = fakeEnv(); mutate(q);
+        await importAnyFile(store, env, file(q));
+        assert.equal(store.get().adjustmentChats[a.id], undefined);
+        assert.ok(env.toasts.some(t => /ignored/i.test(t.text)));
+    }
+    const env = fakeEnv(), store = createStore(p);
+    env.storage.listProjects = async () => { throw Error('unknown'); };
+    await importAnyFile(store, env, file(p)); assert.equal(store.get(), p);
+    await importAnyFile(store, env, new File([JSON.stringify(a.card)], 'Mira.json'));
+    assert.equal(adjustmentChat(store.get(), store.get().characters.at(-1).id), null);
+    await importAnyFile(store, fakeEnv(), file({ ...p, adjustmentChats: undefined }));
+    assert.deepEqual(store.get().adjustmentChats, {});
 });

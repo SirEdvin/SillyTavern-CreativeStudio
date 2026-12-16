@@ -10,7 +10,7 @@ import { stContext } from '../st/env.js';
 import { commandRegistry, describeCommand } from '../st/stscript-live.js';
 import { paint, imageSettings, imageReady, familyOf } from '../st/comfy.js';
 import { FAMILIES } from '../core/comfy.js';
-import { saveMedia } from './media.js';
+import { saveMedia } from '../st/media.js';
 import { openPullPicker } from './st-pull.js';
 import { GENERATION_PRESETS } from '../core/workflow.js';
 
@@ -125,7 +125,7 @@ export function developCharacter(store, env, characterId, { steps, dials } = {})
     };
     return startGeneration(store, env, run).then(r => {
         if (r.status === 'done') env.toast(`${ch?.card.data.name ?? 'Character'} is fully built: card, openings, lore, preset, regex, Quick Replies and image prompts.`, 'ok', 8000);
-        else if (r.status === 'partial') env.toast('Built with some failed steps; see Project → Generate to retry them.', 'error', 8000);
+        else if (r.status === 'partial') env.toast('Built with some failed steps; see Home → Generate with AI → Retry beside the failed step.', 'error', 8000);
         return r;
     });
 }

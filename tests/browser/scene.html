@@ -7,7 +7,7 @@
 import { html, render, useState, useEffect } from '/vendor/preact-htm.mjs';
 import { CharacterPictures } from '/src/ui/character-pictures.js';
 import { createProject, newCharacter } from '/src/core/project.js';
-import { createStore } from '/src/ui/store.js';
+import { createStore } from '/src/core/store.js';
 import { base64ToBytes, bytesToBase64 } from '/src/core/bytes.js';
 import { writeCardChunks, extractChunks } from '/src/core/png.js';
 import { setNanoSessionKey } from '/src/st/nanogpt.js';

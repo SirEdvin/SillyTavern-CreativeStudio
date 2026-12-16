@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProject, newCharacter } from '../src/core/project.js';
-import { createStore } from '../src/ui/store.js';
+import { createStore } from '../src/core/store.js';
 import { blankPng, writeCardChunks } from '../src/core/png.js';
-import { pullStCharacter } from '../src/ui/st-pull.js';
+import { pullStCharacter } from '../src/st/st-pull.js';
 import { createSceneShortcut } from '../src/ui/scene-shortcut.js';
 
 function fixture() {

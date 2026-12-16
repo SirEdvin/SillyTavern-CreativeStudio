@@ -4,7 +4,7 @@ import {CharactersArea} from '/src/ui/areas/characters.js';
 import {importCardFile} from '/src/core/cardio.js';
 import {importCard} from '/src/ui/importer.js';
 import {createProject,editArtifactField,cardForSt} from '/src/core/project.js';
-import {createStore} from '/src/ui/store.js';
+import {createStore} from '/src/core/store.js';
 import {toSillyTavernShape} from '/src/core/card.js';
 import {openingEntries,setOpeningEntry} from '/src/core/opening-illustrations.js';
 import {nativeMergeUpdate} from '/tests/helpers/native-merge.js';
