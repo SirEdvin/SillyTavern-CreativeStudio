@@ -91,6 +91,14 @@ test('picture prompt help sends only selected sources, without changing automati
     assert.ok(!prompt().includes(ch.card.data.alternate_greetings[0]));
 });
 
+test('art direction reaches prompt help independently of draft guidance and card field choices', () => {
+    const { ch } = fixture();
+    const { user } = buildTask('media.prompts', { card: ch.card, contextFields: ['name'], style: 'at dawn', artStyle: 'ink wash' });
+    assert.match(user, /ink wash/);
+    assert.match(user, /at dawn/);
+    assert.ok(!user.includes(ch.card.data.description));
+});
+
 test('alternate opening generation uses selected earlier fields and current openings without later metadata', () => {
     const { ch } = fixture();
     const { user } = buildTask('character.greetings', { card: ch.card, contextFields: ['description'], direction: 'MY_DIRECTION' });

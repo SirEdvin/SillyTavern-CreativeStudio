@@ -23,7 +23,8 @@ export function workingCharacter(project) {
 export function pictureDraft(character) {
     return { purpose: 'avatar', prompt: '', negative: '', reference: true,
         ...(character.imagePrompts?.find(p => /avatar|portrait/i.test(p.purpose)) ?? {}),
-        ...character.pictureDraft };
+        ...character.pictureDraft,
+        artStyle: typeof character.pictureDraft?.artStyle === 'string' ? character.pictureDraft.artStyle : '' };
 }
 
 export function pictureTarget(project, projectId, characterId) {

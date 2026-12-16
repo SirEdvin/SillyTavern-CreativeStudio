@@ -108,9 +108,11 @@ function nanoInstruction(prompt, negative, rating) {
  * Paint one picture from a written prompt (avatar, full body, background...).
  * @returns {Promise<{ bytes: Uint8Array, seed: number, positive: string, negative: string }>}
  */
-export async function paint({ prompt, negative = '', purpose = 'avatar', rating = '', seed = randomSeed(), signal }) {
+export async function paint({ prompt, artStyle = '', negative = '', purpose = 'avatar', rating = '', seed = randomSeed(), signal }) {
     const ctx = stContext();
     const s = imageSettings(ctx);
+    const style = artStyle.trim();
+    if (style && String(prompt ?? '').trim()) prompt = `${style}, ${prompt}`;
     if (s.backend === 'st') return paintWithSt({ prompt, negative, seed });
     if (s.backend === 'nanogpt') {
         const instruction = nanoInstruction(prompt, negative, rating);
@@ -118,7 +120,7 @@ export async function paint({ prompt, negative = '', purpose = 'avatar', rating 
     }
     if (s.backend !== 'comfy') throw new Error('No image generator set up. Open AI for creation → Images.');
     const family = familyOf(s);
-    const p = composePrompt({ prompt, negative, family, rating });
+    const p = composePrompt({ prompt, negative, family, rating, customStyle: !!style });
     const [width, height] = sizeFor(purpose);
     const sampling = samplingFor(s.ckpt, family, { steps: num(s.steps), cfg: num(s.cfg), sampler: s.sampler, scheduler: s.scheduler });
     let workflow;

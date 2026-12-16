@@ -19,10 +19,10 @@ function fixture(meta=metadata){
 }
 test('regular portrait painting uses NanoGPT without any reference and preserves requested style/exclusions/rating',async()=>{
     const f=fixture();try{
-        const result=await paint({prompt:'An adult anime character with silver hair, portrait.',negative:'watermark, lettering',rating:'SFW',purpose:'avatar'});
+        const result=await paint({prompt:'An adult anime character with silver hair, portrait.',artStyle:'hand-painted gouache',negative:'watermark, lettering',rating:'SFW',purpose:'avatar'});
         const request=f.calls.find(c=>c.url.endsWith('/images')),body=JSON.parse(request.options.body);
         assert.deepEqual(result.bytes,png);assert.equal(body.input_references,undefined);assert.equal(body.n,1);
-        assert.match(body.prompt,/anime character/);assert.match(body.prompt,/watermark, lettering/);assert.match(body.prompt,/SFW/);
+        assert.match(body.prompt,/hand-painted gouache.*anime character/);assert.match(body.prompt,/watermark, lettering/);assert.match(body.prompt,/SFW/);
         assert.doesNotMatch(body.prompt,/first-person user POV|lowres, blurry, cartoon/);
         assert.equal(result.positive,body.prompt);assert.equal(result.seed,null);
         assert.equal(request.options.credentials,'omit');assert.equal(request.options.headers['X-CSRF-Token'],undefined);
@@ -31,7 +31,7 @@ test('regular portrait painting uses NanoGPT without any reference and preserves
 });
 test('rating and exclusions alone cannot turn an empty positive prompt into a paid generation',async()=>{
     const f=fixture();try{
-        await assert.rejects(paint({prompt:' ',negative:'watermark',rating:'SFW'}),/write.*prompt/i);assert.equal(f.calls.length,0);
+        await assert.rejects(paint({prompt:' ',artStyle:'anime',negative:'watermark',rating:'SFW'}),/write.*prompt/i);assert.equal(f.calls.length,0);
     }finally{f.restore()}
 });
 test('a model explicitly disallowing text generation makes no paid portrait request',async()=>{

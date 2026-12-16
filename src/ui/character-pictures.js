@@ -37,20 +37,43 @@ const MOOD_FAMILY = Object.fromEntries(Object.entries(MOOD_FAMILIES).flatMap(([f
 const MOOD_RANK = Object.fromEntries(Object.values(MOOD_FAMILIES).flat().map((l, i) => [l, i]));
 const moodOrder = labels => [...labels].sort((a, b) => (MOOD_RANK[a] ?? 99) - (MOOD_RANK[b] ?? 99));
 
+const ART_STYLES = [
+    { label: 'No preset', value: '' },
+    { label: 'Anime', value: 'anime illustration, clean tapered outlines, crisp cel shading, luminous colors' },
+    { label: 'Gothic fantasy anime', value: 'gothic fantasy anime illustration, fine warm linework, soft layered cel shading, delicate highlights, ornate silhouettes, luminous cobalt backlight and deep crimson accents' },
+    { label: 'Cartoon', value: '2D cartoon, bold outlines, playful simplified shapes, flat colors and graphic shadows' },
+    { label: 'Photograph', value: 'realistic photograph, natural textures, true-to-life colors, soft directional light, subtle lens blur' },
+    { label: 'Digital painting', value: 'semi-realistic digital painting, visible brushwork, rich midtones, atmospheric depth' },
+    { label: 'Watercolor', value: 'watercolor on textured paper, translucent washes, soft bleeding edges, fine ink details' },
+    { label: 'Manga', value: 'black-and-white manga, expressive pen lines, screentone shadows, high contrast' },
+    { label: '3D animation', value: 'stylized 3D animation, sculpted shapes, tactile materials, soft bounce lighting' },
+];
+
+function PictureStyle({ value, onChange }) {
+    const preset = ART_STYLES.some(option => option.value === value);
+    return html`<${Select} label="Art style" value=${value} onChange=${onChange}
+        options=${preset ? ART_STYLES : [...ART_STYLES, { label: 'Custom', value }]} />
+        <${TextArea} label="Style prompt" value=${value} onChange=${onChange} rows=${3} stats=${false}
+            placeholder="Choose a preset above or describe your own style…"
+            hint="Edit the style without changing the picture prompt. Leave blank to use the model or reference style." />`;
+}
+
 function PicturePromptPicker({ card, draft, onClose, onWrite }) {
     const [selected, setSelected] = useState(['name', 'description']);
     const [useDraft, setUseDraft] = useState(false);
+    const [artStyle, setArtStyle] = useState(draft.artStyle);
     const fields = picturePromptFields(card);
     const sources = fields.map(([key]) => key).filter(key => selected.includes(key));
     return html`<${Modal} title="Help write prompt" onClose=${onClose} footer=${html`
         <${Button} label="Cancel" onClick=${onClose} />
         <${Button} kind="primary" label="Write prompt" disabled=${!sources.length}
-            onClick=${() => onWrite(sources, useDraft)} />`}>
+            onClick=${() => onWrite(sources, useDraft, artStyle.trim())} />`}>
         <p>Choose which fields to send to the writing AI. It will update the character’s appearance and picture prompts, not generate an image.</p>
         <div class="cs-grid">${fields.map(([key, label]) => html`<${Toggle} key=${key} label=${label} checked=${selected.includes(key)}
             onChange=${checked => setSelected(checked ? [...selected, key] : selected.filter(k => k !== key))} />`)}</div>
         ${!sources.length && html`<div role="status">${fields.length ? 'Select at least one field.' : 'Add a name or description to the card first.'}</div>`}
         ${draft.prompt.trim() && html`<${Toggle} label="Use the current picture prompt as style guidance" checked=${useDraft} onChange=${setUseDraft} />`}
+        <${PictureStyle} value=${artStyle} onChange=${setArtStyle} />
     </${Modal}>`;
 }
 
@@ -149,10 +172,10 @@ export function CharacterPictures({ store, env, project, ch }) {
         finally { setBusy(''); }
     };
 
-    const writePrompts = async (contextFields, useDraft) => {
+    const writePrompts = async (contextFields, useDraft, artStyle) => {
         const current = currentCharacter();
         const before = pictureDraft(current);
-        const r = await ai.run('media.prompts', { card: current.card, contextFields, style: useDraft ? before.prompt : '', promptStyle });
+        const r = await ai.run('media.prompts', { card: current.card, contextFields, style: useDraft ? before.prompt : '', artStyle, promptStyle });
         if (!r) return null;
         currentCharacter();
         store.update(p => {
@@ -162,7 +185,7 @@ export function CharacterPictures({ store, env, project, ch }) {
             // A late AI response must not overwrite words the author typed while it was running.
             if (JSON.stringify(pictureDraft(latest)) === JSON.stringify(before)) {
                 const suggestion = r.value.prompts.find(pr => pr.purpose === before.purpose) ?? r.value.prompts[0];
-                if (suggestion) n = editArtifactField(n, 'characters', ch.id, 'pictureDraft', { ...before, ...suggestion }, { actor: 'ai', summary: 'Drafted picture prompt' });
+                if (suggestion) n = editArtifactField(n, 'characters', ch.id, 'pictureDraft', { ...before, ...suggestion, artStyle }, { actor: 'ai', summary: 'Drafted picture prompt' });
             }
             return editArtifactField(n, 'characters', ch.id, 'imagePromptStyle', promptStyle, { actor: 'ai', summary: 'Prompt style' });
         }, 'image prompts', { merge: false });
@@ -172,13 +195,12 @@ export function CharacterPictures({ store, env, project, ch }) {
     /** Save a painted picture; the first portrait becomes the avatar if there is none yet. */
     const paintOne = async pr => {
         const current = currentCharacter();
-        // A character with a picture of their own gets new pictures made from it (FLUX Kontext), in its art style;
-        // without Kontext on the server, pictures are painted from the words as before.
+        const artStyle = draft.artStyle.trim();
         const own = pr.reference !== false ? findArtifact(store.get(), 'media', current.avatarMediaId) : null;
         if (nano && pr.reference !== false && current.avatarMediaId && !own) throw new Error('The selected reference portrait is missing. Upload or choose a valid portrait before reference editing.');
         const scene = /background|scene|location|landscape/i.test(pr.purpose ?? '');
-        const r = (own && await paintFromPicture({ reference: await mediaBytes(env, own), instruction: pictureInstruction(pr.purpose, pr.prompt), negative: characterNegative(pr), rating, canvas: scene ? sizeFor('background') : null }))
-            ?? await paint({ prompt: characterPrompt({ appearance: current.appearance, prompt: pr.prompt, purpose: pr.purpose }), negative: characterNegative(pr), purpose: pr.purpose, rating });
+        const r = (own && await paintFromPicture({ reference: await mediaBytes(env, own), instruction: pictureInstruction(pr.purpose, pr.prompt, artStyle), negative: characterNegative(pr), rating, canvas: scene ? sizeFor('background') : null }))
+            ?? await paint({ prompt: characterPrompt({ appearance: current.appearance, prompt: pr.prompt, purpose: pr.purpose }), artStyle, negative: characterNegative(pr), purpose: pr.purpose, rating });
         await saveCharacterPicture(env, store, project.id, ch.id, r.bytes, { purpose: pr.purpose, prompt: r.positive, seed: r.seed });
         setResult(`Picture saved. Choose it in “Choose avatar” above to use it on ${d.name}’s card.`);
         env.toast(`Picture generated for ${d.name}. Ctrl+Z undoes it.`, 'ok');
@@ -342,6 +364,7 @@ export function CharacterPictures({ store, env, project, ch }) {
                 placeholder="Describe the picture you want, or use Help write prompt to start from this character’s details."
                 hint="This draft is saved with this character. You can edit it before generating."
                 onChange=${prompt => setDraft({ prompt })} />
+            <${PictureStyle} value=${draft.artStyle} onChange=${artStyle => setDraft({ artStyle })} />
             <div class="cs-picture-actions">
                 <${Button} kind="primary" icon="image" label=${busy === 'picture' ? 'Generating picture…' : 'Generate picture'} onClick=${() => run('picture', () => paintOne({ ...draft }))} disabled=${!!busy || portraitLoading || ai.busy || !ready || !draft.prompt.trim()} />
                 <${Button} icon="wand-magic-sparkles" label=${busy === 'prompt' ? 'Writing prompt…' : 'Help write prompt'} onClick=${() => setPickerOpen(true)} disabled=${!!busy || ai.busy} />
@@ -364,10 +387,10 @@ export function CharacterPictures({ store, env, project, ch }) {
             </${Section}>
         </section>
         ${pickerOpen && html`<${PicturePromptPicker} key=${ch.id} card=${ch.card} draft=${draft} onClose=${() => setPickerOpen(false)}
-            onWrite=${(fields, useDraft) => { setPickerOpen(false); run('prompt', () => writePrompts(fields, useDraft)); }} />`}
+            onWrite=${(fields, useDraft, artStyle) => { setPickerOpen(false); run('prompt', () => writePrompts(fields, useDraft, artStyle)); }} />`}
         ${setupOpen && html`<${Modal} title="Image generation settings" onClose=${() => setSetupOpen(false)}><${ImageSetup} env=${env} /><div class="cs-row"><${Button} kind="primary" label="Done — back to picture" onClick=${() => setSetupOpen(false)} /></div></${Modal}>`}
         ${prompts.length > 0 && html`<${Section} title=${`Saved prompt ideas (${prompts.length})`} open=${false}>
-            <p class="cs-muted cs-small">Choose an idea to put it in the prompt box above. You can edit it before generating.</p>
+            <p class="cs-muted cs-small">Choose an idea to edit it above. Generating all ideas uses the current style prompt.</p>
             <${Button} icon="images" label=${busy === 'all' ? 'Generating saved prompts…' : 'Generate all saved prompts'} onClick=${paintAll} disabled=${!!busy || ai.busy || !ready} />
             ${ch.imagePromptStyle && ch.imagePromptStyle !== promptStyle && html`<div class="cs-warn-text cs-small">These prompts were written as ${ch.imagePromptStyle === 'tags' ? 'tags' : 'sentences'}; the current checkpoint prefers ${promptStyle === 'tags' ? 'tags' : 'sentences'}. Rewrite them for best results.</div>`}
             ${prompts.map((pr, i) => html`<div key=${i} class="cs-proposal">

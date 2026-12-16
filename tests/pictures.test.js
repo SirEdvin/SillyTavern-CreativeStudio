@@ -79,9 +79,11 @@ test('picture drafts stay separate, survive reopening, and preserve an intention
     const { store, a, b } = fixture();
     a.imagePrompts = [{ purpose: 'avatar', prompt: 'Original portrait' }];
     assert.equal(pictureDraft(a).prompt, 'Original portrait');
-    store.update(p => editArtifactField(p, 'characters', a.id, 'pictureDraft', { purpose: 'background', prompt: 'A moonlit library' }), 'draft');
+    store.update(p => editArtifactField(p, 'characters', a.id, 'pictureDraft', { purpose: 'background', prompt: 'A moonlit library', artStyle: 'stained glass' }), 'draft');
     const reopened = JSON.parse(JSON.stringify(store.get()));
     assert.equal(pictureDraft(reopened.characters[0]).prompt, 'A moonlit library');
+    assert.equal(pictureDraft(reopened.characters[0]).artStyle, 'stained glass');
+    assert.equal(pictureDraft(b).artStyle, '');
     assert.equal(pictureDraft(b).prompt, '');
     reopened.characters[0].pictureDraft.prompt = '';
     assert.equal(pictureDraft(reopened.characters[0]).prompt, '');

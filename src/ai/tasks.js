@@ -693,14 +693,15 @@ export const TASKS = {
                 prompts: { type: 'array', minItems: 3, items: { type: 'object', required: ['purpose', 'prompt'], properties: { purpose: S, prompt: S, negative: S } } },
             },
         },
-        build: ({ card, contextFields, style = '', promptStyle = 'tags', content }, p = P0) => {
+        build: ({ card, contextFields, style = '', artStyle = '', promptStyle = 'tags', content }, p = P0) => {
             // Automatic project generation still uses the card digest, not the interactive picker.
             const source = contextFields === undefined ? cardDigest(card) : picturePromptFields(card)
                 .filter(([key]) => contextFields.includes(key))
                 .map(([, label, value]) => `${label}:\n${value}`).join('\n\n');
+            const direction = artStyle ? `Target art style: ${artStyle}\nChoose compatible framing and lighting. The image generator applies this style separately, so do not repeat it in appearance or prompts, or exclude it in negatives.\n` : '';
             return {
                 system: [p('media.prompts'), p(promptStyle === 'tags' ? 'media.prompts.tags' : 'media.prompts.natural'), contentRule(p, content)].filter(Boolean).join('\n'),
-                user: `Card:\n${source}\n${style ? `Visual style: ${style}\n` : ''}Return the appearance plus three prompts with purpose "avatar" (head and shoulders, facing the viewer), "full body", and "background" (the main scene without people).`,
+                user: `Card:\n${source}\n${style ? `Visual style: ${style}\n` : ''}${direction}Return the appearance plus three prompts with purpose "avatar" (head and shoulders, facing the viewer), "full body", and "background" (the main scene without people).`,
             };
         },
     },
