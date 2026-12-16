@@ -1,18 +1,19 @@
 // Character & scenario workshop: ideation, V3 editing with AI proposals, compatibility, import/export, live ST.
 import {
-    html, useState, useMemo, useEffect, Button, Icon, Badge, Tabs, TextInput, TextArea, StringList, TagsInput, Field,
+    html, useState, useMemo, useEffect, useRef, Button, Flyout, Icon, Badge, Tabs, TextInput, TextArea, StringList, TagsInput, Field,
     Section, Empty, Diagnostics, Modal, Toggle, NumberInput, Select, downloadBlob, pickFile, fileBytes, cx,
 } from '../kit.js';
 import { useAiTask, AiStatus, CreationRoute } from '../ai.js';
 import { pushProposals, PendingFor, isHandsFree } from '../proposals.js';
 import { startGeneration, developCharacter, isRunning, missingSteps } from '../generator.js';
-import { openPullPicker, StCharacterPicker, createLinkedStCharacter } from '../st-pull.js';
+import { openPullPicker, StCharacterPicker } from '../st-pull.js';
+import { createLinkedStCharacter } from '../../st/st-pull.js';
 import { useAiAssist } from '../ai-assist.js';
 import { characterContext } from '../field-context.js';
 import { newRun } from '../../ai/pipeline.js';
 import {
     findArtifact, editArtifactField, upsertArtifact, newCharacter, logHistory, acceptProposal, rejectProposal, cardForSt,
-    removeCharacter, isUntouchedBlank, linkedStAvatar, assertStTarget, setStAvatar,
+    pendingAdjustment, removeCharacter, isUntouchedBlank, linkedStAvatar, assertStTarget, setStAvatar,
 } from '../../core/project.js';
 import { validateCardV3, splitExamples, joinExamples, fieldStats, emptyCardV3, tidyExamples } from '../../core/card.js';
 import { cardFeatureUsage, STATUS_LABEL } from '../../core/compat.js';
@@ -22,19 +23,20 @@ import { characterBookToWorld, worldToCharacterBook, normalizeWorld } from '../.
 import { clone, uid } from '../../core/bytes.js';
 import { applyCardToSt, getStCharacter, fidelityReport } from '../../st/live.js';
 import { jsonDiff } from '../../core/diff.js';
-import { saveMedia, mediaBytes, toPngBytes } from '../media.js';
+import { saveMedia, mediaBytes, toPngBytes } from '../../st/media.js';
 import { prepareNanoReference } from '../../st/nanogpt.js';
 import { selectCharacterAvatar } from '../../core/pictures.js';
 import { recordBackup } from '../inspector.js';
 import { openCardImport } from '../importer.js';
 import { MediaView } from './media.js';
 import { CharacterPictures } from '../character-pictures.js';
+import { AdjustmentChat } from '../character-adjustment.js';
 import { CHARACTER_TABS, TAB_HELP, characterProgress } from '../../core/workflow.js';
 import { CharacterLibrary } from '../character-library.js';
 import { RemixLauncher, RemixReport } from '../character-remix.js';
 import { navigateStudio } from '../guide.js';
 import { OpeningIllustrationControls } from '../opening-illustrations.js';
-import {collectOpeningExport,verifyOpeningImages} from '../opening-assets.js';
+import {collectOpeningExport,verifyOpeningImages} from '../../st/opening-assets.js';
 import {openingStorageError,reorderOpeningAlternates} from '../../core/opening-illustrations.js';
 import {isOpeningAssetPath} from '../../core/opening-assets.js';
 
@@ -43,7 +45,7 @@ export function CharactersArea(props) {
     // A picture that is no longer in this project (removed, or another project opened) leaves the Characters page.
     if (selection?.type === 'media' && findArtifact(project, 'media', selection.id)) return html`<${MediaView} ...${props} key=${selection.id} />`;
     const ch = selection?.type === 'characters' ? findArtifact(project, 'characters', selection.id) : null;
-    if (ch) return html`<${CharacterEditor} ...${props} ch=${ch} key=${ch.id} />`;
+    if (ch) return html`<${CharacterEditor} ...${props} ch=${ch} key=${`${project.id}:${ch.id}`} />`;
     return html`<${CharacterHome} ...${props} />`;
 }
 
@@ -124,7 +126,7 @@ function Ideation({ store, env, project, select }) {
     const buildAll = () => {
         store.update(p => (p.premise === premise ? p : { ...p, premise }), 'edit premise');
         startGeneration(store, env, newRun({ idea: [premise, constraints].filter(Boolean).join('\n'), dials: project.lastDials ?? {} }));
-        env.toast('Building the whole roleplay: follow progress in Project → Generate.', 'ok', 6000);
+        env.toast('Building the whole roleplay: follow progress in Home → Generate with AI.', 'ok', 6000);
     };
     return html`<${Section} title="Need an idea? Explore character concepts with AI" open=${false} right=${html`<${CreationRoute} store=${store} project=${project} compact />`}>
         <${TextArea} label="Premise" value=${premise} onChange=${setPremise} rows=${3} stats=${false}
@@ -186,15 +188,25 @@ function CharacterEditor(props) {
     const { store, env, project, ch } = props;
     const tab = EDITOR_TABS.some(t => t.id === props.selection?.tab) ? props.selection.tab : 'core';
     const setTab = next => props.setSelection({ type: 'characters', id: ch.id, tab: next });
-    const [advanced, setAdvanced] = useState(false);
+    const [message, setMessage] = useState('');
+    const advanced = EDITOR_TABS.find(t => t.id === tab && t.advanced);
     const progress = characterProgress(ch);
+    const body = useRef(null);
+    const [focus, setFocus] = useState(null);
+    useEffect(() => {
+        if (!focus || tab !== focus.tab) return;
+        const input = body.current?.querySelector(`[data-card-field="${focus.id}"] :is(input,textarea)`);
+        input?.focus();
+        input?.scrollIntoView({ block: 'center' });
+        setFocus(null);
+    }, [tab, focus]);
     const d = ch.card.data;
     const setPath = (path, value, summary, options) => store.update(p => editArtifactField(p, 'characters', ch.id, path, value, { summary }), `edit ${path}`,options);
     const setData = (field, value) => setPath(`card.data.${field}`, value, `Edited ${CARD_FIELDS[field] ?? field}`);
     const issues = useMemo(() => validateCardV3(ch.card), [ch.card]);
     const pendingCount = project.proposals.filter(p => p.status === 'pending' && p.target.id === ch.id).length;
     const avatar = ch.avatarMediaId ? findArtifact(project, 'media', ch.avatarMediaId) : null;
-    const tabs = EDITOR_TABS.map(t => ({ ...t, badge: t.id === 'compat' ? issues.filter(i => i.level === 'error').length : t.id === 'greetings' ? 1 + (d.alternate_greetings?.length ?? 0) : undefined }));
+    const tabs = EDITOR_TABS.map(t => ({ ...t, badge: t.id === 'adjust' && pendingAdjustment(project, ch.id) ? 1 : t.id === 'compat' ? issues.filter(i => i.level === 'error').length : t.id === 'greetings' ? 1 + (d.alternate_greetings?.length ?? 0) : undefined }));
     const remove = async () => {
         const pictures = project.media.length - removeCharacter(project, ch.id).media.length;
         const also = pictures === 1 ? ' The picture only it uses goes too.' : pictures > 1 ? ` The ${pictures} pictures only it uses go too.` : '';
@@ -213,18 +225,21 @@ function CharacterEditor(props) {
             ${linked && html`<${Badge} kind="accent" title=${`Linked to ${linked} in SillyTavern`}>ST</${Badge}>`}
             ${pendingCount > 0 && html`<${Badge} kind="accent">${pendingCount} pending</${Badge}>`}
             <div class="cs-spacer"></div>
-            <${CreationRoute} store=${store} project=${project} compact />
-            <${Button} small icon="trash" kind="danger" label="Delete character" title="Remove this character from the project" onClick=${remove} />
+            <${Flyout} label="Character tools" icon="sliders" menuClass="cs-character-tools">
+                <${CreationRoute} store=${store} project=${project} compact />
+                ${tabs.filter(t => t.advanced).map(t => html`<${Button} label=${t.label} icon=${t.icon} ariaPressed=${t.id === tab} onClick=${() => setTab(t.id)} />`)}
+                <${Button} small icon="trash" kind="danger" label="Delete character" title=${`Remove ${d.name} from this project`} onClick=${remove} />
+            <//>
         </div>
-        <${Tabs} tabs=${tabs.filter(t => !t.advanced)} active=${tab} onChange=${setTab} right=${html`<${Button} small icon="sliders" label="Advanced" ariaPressed=${advanced || EDITOR_TABS.find(t => t.id === tab)?.advanced} onClick=${() => { setAdvanced(!advanced); if (EDITOR_TABS.find(t => t.id === tab)?.advanced) setTab('core'); }} />`} />
-        ${(advanced || EDITOR_TABS.find(t => t.id === tab)?.advanced) && html`<${Tabs} tabs=${tabs.filter(t => t.advanced)} active=${tab} onChange=${setTab} />`}
-        <div class="cs-area-body">
+        <${Tabs} tabs=${tabs.filter(t => !t.advanced)} active=${tab} onChange=${setTab} />
+        ${advanced && html`<strong class="cs-advanced-title">${advanced.label}</strong>`}
+        <div class="cs-area-body" ref=${body}>
             ${TAB_HELP[tab] && html`<p class="cs-page-intro">${TAB_HELP[tab]}</p>`}
+            <details><summary>Character basics · ${progress.complete}/${progress.total}</summary>
             <div class="cs-character-progress" aria-label="Character basics">
-                ${progress.steps.map(step => html`<button class=${cx('cs-progress-step', step.done && 'is-done')} onClick=${() => setTab(step.tab)} title=${`${step.label}: ${step.done ? 'written' : 'still to write'}`}><${Icon} name=${step.done ? 'circle-check' : 'circle'} />${step.label}</button>`)}
-                <span class="cs-spacer"></span>
-                ${progress.ready ? html`<${Button} small icon="flask" label="Try a conversation" onClick=${() => navigateStudio({ area: 'playtest', selection: { type: 'characters', id: ch.id } })} />` : html`<span class="cs-muted cs-small">${progress.complete} of ${progress.total} basics written</span>`}
-            </div>
+                ${progress.steps.map(step => html`<button class=${cx('cs-progress-step', step.done && 'is-done')} onClick=${() => { setTab(step.tab); setFocus(step); }} title=${`${step.label}: ${step.done ? 'written' : 'still to write'}`}><${Icon} name=${step.done ? 'circle-check' : 'circle'} />${step.label}</button>`)}
+            </div></details>
+            ${progress.ready && html`<${Button} small icon="flask" label="Try a conversation" onClick=${() => navigateStudio({ area: 'playtest', selection: { type: 'characters', id: ch.id } })} />`}
             ${isUntouchedBlank(ch, project) && html`<div class="cs-blank-hint" role="note">
                 <${Icon} name="file-import" />
                 <span>This ${ch.kind === 'scenario' ? 'scenario' : 'character'} is empty. Have a card already? Import it in place of this one, or fill in the fields below.</span>
@@ -233,6 +248,7 @@ function CharacterEditor(props) {
             ${ch.concept && tab === 'core' && html`<${ConceptPanel} ...${ep} />`}
             ${ch.remix && ['core', 'greetings', 'examples', 'prompts'].includes(tab) && html`<${RemixReport} store=${store} project=${project} ch=${ch} />`}
             ${tab === 'core' && html`<${CoreTab} ...${ep} />`}
+            ${tab === 'adjust' && html`<${AdjustmentChat} ...${ep} message=${message} setMessage=${setMessage} />`}
             ${tab === 'greetings' && html`<${GreetingsTab} ...${ep} />`}
             ${tab === 'examples' && html`<${ExamplesTab} ...${ep} />`}
             ${tab === 'prompts' && html`<${PromptsTab} ...${ep} />`}
@@ -470,6 +486,7 @@ function LoreTab({ store, env, project, ch, d, setPath, select }) {
     const link = id => setPath('links.lorebooks', [...(ch.links?.lorebooks ?? []), id], 'Linked lorebook');
     const unlink = id => setPath('links.lorebooks', (ch.links?.lorebooks ?? []).filter(x => x !== id), 'Unlinked lorebook');
     return html`
+        <${Button} label="Browse all project books" onClick=${() => navigateStudio({ area: 'lore' })} />
         <${Section} title=${`Embedded lorebook (character_book) · ${book?.entries?.length ?? 0} entries`}>
             <div class="cs-muted cs-small">SillyTavern does not use an embedded book until the user imports it as a World Info file (ST asks once per character). If that world stays linked, ST rebuilds the embedded book from it on every save, dropping book-level settings and entry name/priority.</div>
             ${book?.entries?.length ? html`<ul class="cs-list">${book.entries.slice(0, 50).map((e, i) => html`<li class="cs-list-item" key=${i}><${Icon} name=${e.constant ? 'circle' : 'key'} /><span class="cs-grow">${e.comment || e.name || (e.keys ?? []).join(', ')}</span><span class="cs-muted cs-small">${(e.keys ?? []).slice(0, 4).join(', ')}</span></li>`)}</ul>` : html`<div class="cs-muted">No embedded entries.</div>`}

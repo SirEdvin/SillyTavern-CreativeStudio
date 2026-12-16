@@ -43,15 +43,15 @@ export function createStorage(transport) {
 
     async function readIndex(fresh = false) {
         if (indexMemo && !fresh) return indexMemo;
-        const idx = (await readJson(INDEX).catch(() => null)) ?? { projects: [], lastOpen: '' };
-        if (!Array.isArray(idx.projects)) idx.projects = [];
+        const idx = (await readJson(INDEX)) ?? { projects: [], lastOpen: '' };
+        if (!Array.isArray(idx.projects)) throw new Error('Unreadable project index');
         indexMemo = idx;
         return idx;
     }
 
     async function writeIndex(idx) {
-        indexMemo = idx;
         await writeJson(INDEX, idx);
+        indexMemo = idx;
     }
 
     return {
@@ -83,8 +83,17 @@ export function createStorage(transport) {
                 source = 'browser cache (newer than server copy)';
             }
             const p = migrateProject(doc);
+            if (p.id !== id) throw new Error('Loaded project identity does not match');
             p._loadedFrom = source;
             return p;
+        },
+
+        async canRecover(id, revision) {
+            try {
+                if (!revision || !(await this.listProjects()).some(row => row.id === id)) return false;
+                const copy = await this.loadProject(id);
+                return copy.id === id && copy.revision === revision;
+            } catch { return false; }
         },
 
         async loadLastProject() {
@@ -121,13 +130,13 @@ export function createStorage(transport) {
                         if (rejectConflict) throw new Error('The background project changed in another tab. Reopen it before trying again.');
                         // Someone else (another tab/device) saved since we loaded: keep their version as a snapshot, then save ours.
                         const snap = makeSnapshot(migrateProject(server), 'Concurrent edit from another tab (kept before overwrite)', 'conflict');
-                        await writeJson(snapshotFile(doc.id, snap.id), snap).catch(() => {});
+                        await writeJson(snapshotFile(doc.id, snap.id), snap);
                         const idx = await readIndex(true);
                         await writeIndex({ ...idx, projects: idx.projects.map(p => (p.id === doc.id ? { ...p, snapshots: [...(p.snapshots ?? []), { id: snap.id, time: snap.time, label: snap.label, kind: 'conflict', hash: snap.hash }].slice(-200) } : p)) });
                         conflict = { snapshotId: snap.id };
                     }
                 }
-                if (cache) await cache.setItem(`project:${doc.id}`, doc).catch(() => {});
+                const cached = cache && await cache.setItem(`project:${doc.id}`, doc).then(() => true, () => false);
                 try {
                     await writeJson(projectFile(doc.id), doc);
                     const idx = await readIndex(true);
@@ -139,7 +148,8 @@ export function createStorage(transport) {
                     await writeIndex({ ...idx, projects: [...others, entry], lastOpen: activate ? doc.id : idx.lastOpen });
                     return { where: 'server', revision: doc.revision, conflict };
                 } catch (e) {
-                    return { where: 'browser', error: e.message };
+                    if (!cached) throw e;
+                    return { where: 'browser', revision: doc.revision, error: e.message };
                 }
             } finally { release(); }
         },
@@ -156,12 +166,14 @@ export function createStorage(transport) {
 
         async saveSnapshot(project, label, kind = 'manual') {
             const snap = makeSnapshot(project, label, kind);
-            await writeJson(snapshotFile(project.id, snap.id), snap);
             const idx = await readIndex(true);
+            if (!idx.projects.some(p => p.id === project.id)) throw new Error('Save and register the project before taking a snapshot.');
+            await writeJson(snapshotFile(project.id, snap.id), snap);
             const projects = idx.projects.map(p => (p.id === project.id
                 ? { ...p, snapshots: [...(p.snapshots ?? []), { id: snap.id, time: snap.time, label, kind, hash: snap.hash }].slice(-200) }
                 : p));
             await writeIndex({ ...idx, projects });
+            if (!(await this.listSnapshots(project.id)).some(row => row.id === snap.id)) throw new Error('Snapshot not registered in the project list.');
             return snap;
         },
 

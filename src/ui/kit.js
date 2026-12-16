@@ -225,13 +225,50 @@ export function Section({ title, children, open: initial = true, right, id }) {
     </section>`;
 }
 
+/** Shared disclosure for the scrolling workshop row, project tree and toolbars. */
+export function Flyout({ label, icon, trigger, buttonClass = 'cs-btn cs-btn-sm', menuClass, onOpen, children }) {
+    const ref = useRef(null);
+    const [at, setAt] = useState(null);
+    const close = () => { setAt(null); ref.current?.firstElementChild.focus(); };
+    const toggle = e => {
+        if (at) return close();
+        const box = e.currentTarget.getBoundingClientRect();
+        const top = Math.min(box.bottom + 4, innerHeight / 2);
+        setAt({ top, '--cs-menu-top': `${top}px`, left: Math.max(8, Math.min(box.left, innerWidth - 328)) });
+        onOpen?.();
+    };
+    useEffect(() => {
+        if (!at) return;
+        const outside = e => { if (!ref.current?.contains(e.target)) setAt(null); };
+        const resize = () => close();
+        ref.current.lastElementChild.querySelector('button:not(:disabled), select')?.focus();
+        document.addEventListener('mousedown', outside, true);
+        document.addEventListener('focusin', outside, true);
+        window.addEventListener('resize', resize);
+        return () => {
+            document.removeEventListener('mousedown', outside, true);
+            document.removeEventListener('focusin', outside, true);
+            window.removeEventListener('resize', resize);
+        };
+    }, [at]);
+    return html`<div class="cs-flyout" ref=${ref} onKeyDown=${e => {
+        if (at && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    }}>
+        <button class=${buttonClass} title=${label} aria-expanded=${!!at} onClick=${toggle}>
+            <${Icon} name=${icon} />${trigger ?? label}
+        </button>
+        ${at && html`<div class=${cx('cs-projsw-menu', menuClass)} style=${at} role="group" aria-label=${label}
+            onClick=${e => { if (e.target.closest('button')) close(); }}>${children}</div>`}
+    </div>`;
+}
+
 /** Modal dialog rendered inside the studio (ST popups are used for simple prompts). */
 export function Modal({ title, onClose, children, footer, wide }) {
     const ref = useRef(null);
     useEffect(() => {
         const prev = document.activeElement;
         ref.current?.querySelector('input, textarea, select, button')?.focus();
-        return () => prev?.focus?.();
+        return () => (prev?.isConnected ? prev : document.querySelector('.cs-projsw-btn'))?.focus();
     }, []);
     return html`<div class="cs-modal-backdrop" onMouseDown=${e => e.target === e.currentTarget && onClose()}
         onKeyDown=${e => {

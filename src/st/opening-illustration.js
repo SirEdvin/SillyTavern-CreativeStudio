@@ -8,7 +8,7 @@ import {buildTask,getTask} from '../ai/tasks.js';
 import {runStructured} from '../ai/gateway.js';
 import {stContext} from './env.js';
 import {promptOverrides} from './prompt-store.js';
-import {saveMedia,mediaBytes} from '../ui/media.js';
+import {saveMedia,mediaBytes} from './media.js';
 import {editArtifactField} from '../core/project.js';
 const active=new WeakMap();
 export async function illustrateOpening({store,env,projectId,characterId,key,ctx=stContext(),generate,

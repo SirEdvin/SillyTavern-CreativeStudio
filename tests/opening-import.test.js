@@ -2,13 +2,13 @@ import test from 'node:test';import assert from 'node:assert/strict';
 // Explicit Node raster-decoder fixture; actual malformed-raster rejection is covered in Chromium.
 globalThis.createImageBitmap=async()=>({width:1,height:1,close(){}});
 import {createProject,newCharacter,cardForSt} from '../src/core/project.js';
-import {createStore} from '../src/ui/store.js';
+import {createStore} from '../src/core/store.js';
 import {importCard} from '../src/ui/importer.js';
 import {exportCard,importCardFile} from '../src/core/cardio.js';
 import {writeCharx} from '../src/core/charx.js';
 import {blankPng,writeCardChunks} from '../src/core/png.js';
 import {openingEntries,setOpeningEntry} from '../src/core/opening-illustrations.js';
-import {collectOpeningExport,loadLocalOpeningImage} from '../src/ui/opening-assets.js';
+import {collectOpeningExport,loadLocalOpeningImage} from '../src/st/opening-assets.js';
 function source(){const c=newCharacter('Mara');c.card.data.first_mes='A library';c.card.data.alternate_greetings=['A station'];c.card=setOpeningEntry(c.card,'first',{id:'open_first',sourceText:'A library',mediaId:'old-first',url:'/user/files/old.png'});c.card=setOpeningEntry(c.card,'alt:0',{id:'open_alt',sourceText:'A station',mediaId:'old-alt',url:'/user/files/old-alt.png'});return c}
 function fixture(){const store=createStore(createProject('Destination')),files=new Map(),toasts=[];const env={toast:(...a)=>toasts.push(a),storage:{saveMedia:async(_p,id,ext,bytes)=>{const url=`/user/files/${id}.${ext}`;files.set(url,bytes);return url},loadMediaBytes:async url=>files.get(url)}};return{store,env,files,toasts}}
 function archive(){return exportCard('charx',{card:source().card,image:blankPng(),openingImages:{open_first:blankPng(),open_alt:blankPng()},openingFolder:'Mara'}).bytes}

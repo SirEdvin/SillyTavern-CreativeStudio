@@ -3,9 +3,9 @@ import { captureChatTarget, assertChatTarget, assertSavedTarget, attachChatImage
 import { stContext } from './env.js';
 import { getStudioRuntime, withDefaultCreationModel } from './studio-runtime.js';
 import { createProject } from '../core/project.js';
-import { createStore } from '../ui/store.js';
-import { characterFromSt, pullStCharacter } from '../ui/st-pull.js';
-import { ensureCharacterPortrait } from '../ui/portrait.js';
+import { createStore } from '../core/store.js';
+import { characterFromSt, pullStCharacter } from './st-pull.js';
+import { ensureCharacterPortrait } from './portrait.js';
 import { imageSettings, referenceImageReady } from './comfy.js';
 import { generateNanoImage } from './nanogpt.js';
 import { illustrateScene } from './scene-illustration.js';
@@ -44,8 +44,8 @@ export async function illustrateChatMessage({target=captureChatTarget(),runtime,
         let revision=store.get().revision??null;
         const persist=async()=>{
             if(shared){
-                await env.saveNow();
-                if(env.saveState().status!=='idle')throw new Error('Could not save the scene project on the server. No chat image was attached.');
+                const saved=await env.saveNow();
+                if(saved?.where!=='server'||store.get().id!==projectId)throw new Error('Could not save the scene project on the server. No chat image was attached.');
             }else{
                 const saved=await env.storage.saveProject(store.get(),{baseRevision:revision,activate:false,rejectConflict:true});
                 if(saved.where!=='server')throw new Error('Could not save the background scene project on the server. No chat image was attached.');

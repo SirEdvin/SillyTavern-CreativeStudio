@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { precedingFields, selectedContextFields, CHARACTER_FIELD_ORDER } from '../src/core/field-context.js';
 import { buildTask } from '../src/ai/tasks.js';
 import { createProject, newCharacter, editArtifactField } from '../src/core/project.js';
-import { createStore } from '../src/ui/store.js';
+import { createStore } from '../src/core/store.js';
 import { characterContext } from '../src/ui/field-context.js';
 import { STEPS } from '../src/ai/pipeline.js';
 

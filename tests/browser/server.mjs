@@ -17,6 +17,7 @@ const server = http.createServer(async (req, res) => {
             }
             if (media.has(path)) { res.writeHead(200, { 'Content-Type': 'image/png' }).end(media.get(path)); return; }
         }
+        if (path === '/world-info.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }).end('export {};'); return; }
         const file = resolve(root, '.' + path);
         if (!file.startsWith(root) || path.includes('/.')) { res.writeHead(403).end(); return; }
         const bytes = await readFile(file);

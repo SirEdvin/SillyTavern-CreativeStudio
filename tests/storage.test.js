@@ -113,3 +113,52 @@ test('background saves preserve lastOpen and reject stale revisions without over
     await assert.rejects(s.saveProject({...background,notes:'stale overwrite'},{baseRevision:first.revision,activate:false,rejectConflict:true}),/changed.*tab/i);
     assert.equal((await s.loadProject(background.id)).notes,'newer remote edit');
 });
+
+test('a failed server save is not a local save without a successful cache write', async () => {
+    for (const cache of [null, { setItem: async () => { throw new Error('Quota'); } }]) {
+        const { transport } = fakeServer({ failUploads: true });
+        await assert.rejects(createStorage({ ...transport, cache }).saveProject(createProject()), /server down/);
+    }
+});
+
+test('browser continuation requires discovery and the exact recoverable revision', async () => {
+    const { transport } = fakeServer();
+    const p = createProject('Mine');
+    const offline = createStorage({ ...transport, upload: async () => { throw Error('offline'); } });
+    const cached = await offline.saveProject(p);
+    assert.equal(await offline.canRecover(p.id, cached.revision), false);
+    await createStorage(transport).saveProject(p);
+    const saved = await offline.saveProject({ ...p, modified: '2099-01-01' });
+    assert.ok(await offline.canRecover(p.id, saved.revision));
+    assert.equal(await offline.canRecover(p.id, cached.revision), false);
+    transport.fetch = async () => { throw Error('index unavailable'); };
+    assert.equal(await createStorage(transport).canRecover(p.id, saved.revision), false);
+});
+
+test('snapshot registration fails closed without losing unrelated projects', async () => {
+    const { transport } = fakeServer(), db = createStorage(transport);
+    const a = createProject('Mine'), b = createProject('Other');
+    await db.saveProject(b);
+    await assert.rejects(db.saveSnapshot(a, 'missing'), /register/i);
+    await db.saveProject(a);
+    for (const stage of ['file', 'read', 'index', 'dropped']) {
+        const faulty = createStorage({ ...transport,
+            fetch: path => {
+                if (stage === 'read') throw Error('unreadable');
+                return transport.fetch(path);
+            },
+            upload: (name, data) => {
+                if (stage === 'file' || (stage === 'index' && name === 'cstudio-index.json')) throw Error(stage);
+                if (stage === 'dropped' && name === 'cstudio-index.json') return name;
+                return transport.upload(name, data);
+            },
+        });
+        await assert.rejects(faulty.saveSnapshot(a, stage));
+        assert.deepEqual(await db.listSnapshots(a.id), []);
+        assert.equal((await db.listProjects()).length, 2);
+    }
+    const snap = await db.saveSnapshot(a, 'valid');
+    const fresh = createStorage(transport);
+    assert.equal((await fresh.listSnapshots(a.id))[0].id, snap.id);
+    assert.equal((await fresh.loadSnapshot(a.id, snap.id)).project.name, 'Mine');
+});

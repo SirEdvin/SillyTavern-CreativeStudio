@@ -6,7 +6,7 @@ import { findArtifact, assertStTarget } from '../core/project.js';
 import { contentOf } from '../core/content.js';
 import { buildTask, getTask } from '../ai/tasks.js';
 import { runStructured } from '../ai/gateway.js';
-import { mediaBytes, saveCharacterPicture } from '../ui/media.js';
+import { mediaBytes, saveCharacterPicture } from './media.js';
 import { stContext } from './env.js';
 import { promptOverrides } from './prompt-store.js';
 

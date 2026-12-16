@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProject, newCharacter, removeMedia, removeCharacter, editArtifactField } from '../src/core/project.js';
-import { createStore } from '../src/ui/store.js';
-import { ensureCharacterPortrait, sameImportedCharacter } from '../src/ui/portrait.js';
+import { createStore } from '../src/core/store.js';
+import { ensureCharacterPortrait, sameImportedCharacter } from '../src/st/portrait.js';
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const image = { id: 'portrait', kind: 'image', role: 'avatar', url: '/portrait.png' };

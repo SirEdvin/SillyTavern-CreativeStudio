@@ -1,43 +1,47 @@
 // Inspector: pending AI proposals, provenance history, snapshots and live-ST backups.
 import { html, useState, useEffect, Tabs, Button, Icon, Empty, Badge, cx } from './kit.js';
 import { ProposalCard } from './proposals.js';
-import { restoreSnapshot, findArtifact, artifactName, logHistory } from '../core/project.js';
+import { pendingAdjustment, restoreSnapshot, findArtifact, artifactName, logHistory } from '../core/project.js';
 import { restoreCharacterBackup, restoreWorldBackup, saveStPreset, saveStQrSet, saveStGlobalRegex, saveStScopedRegex } from '../st/live.js';
 
-export function Inspector({ store, env, project, inspector, setInspector, selection }) {
+export function Inspector({ store, env, project, inspector, setInspector, selection, select, closeInspector }) {
     const pending = project.proposals.filter(p => p.status === 'pending');
+    const adjustments = project.characters.filter(c => pendingAdjustment(project, c.id));
     const tabs = [
-        { id: 'proposals', label: 'Proposals', icon: 'wand-magic-sparkles', badge: pending.length },
+        { id: 'proposals', label: 'Review', icon: 'wand-magic-sparkles', badge: pending.length + adjustments.length },
         { id: 'history', label: 'History', icon: 'clock-rotate-left' },
         { id: 'snapshots', label: 'Snapshots', icon: 'camera' },
     ];
     return html`<aside class="cs-inspector" aria-label="Inspector">
         <${Tabs} tabs=${tabs} active=${inspector} onChange=${setInspector} />
         <div class="cs-insp-body">
-            ${inspector === 'proposals' && html`<${ProposalsPanel} store=${store} project=${project} selection=${selection} />`}
+            ${inspector === 'proposals' && html`<${ProposalsPanel} adjustments=${adjustments} review=${id => { closeInspector(); select('characters', id, 'adjust'); }} store=${store} project=${project} selection=${selection} />`}
             ${inspector === 'history' && html`<${HistoryPanel} project=${project} selection=${selection} />`}
             ${inspector === 'snapshots' && html`<${SnapshotsPanel} store=${store} env=${env} project=${project} />`}
         </div>
     </aside>`;
 }
 
-function ProposalsPanel({ store, project, selection }) {
+function ProposalsPanel({ store, project, selection, adjustments, review }) {
     const [scope, setScope] = useState('selection');
     const [showDecided, setShowDecided] = useState(false);
+    const shown = scope === 'selection' && selection
+        ? adjustments.filter(c => selection.type === 'characters' && c.id === selection.id) : adjustments;
     let list = project.proposals.filter(p => showDecided || p.status === 'pending');
-    if (scope === 'selection' && selection) list = list.filter(p => p.target.id === selection.id || (!p.target.id && p.target.type === selection.type));
+    if (scope === 'selection' && selection) list = list.filter(p => p.target.type === selection.type && (!p.target.id || p.target.id === selection.id));
     list = [...list].reverse();
     const pendingAll = project.proposals.filter(p => p.status === 'pending').length;
     return html`
         <div class="cs-row-between">
             <div class="cs-row">
                 <${Button} small label="Selection" ariaPressed=${scope === 'selection'} onClick=${() => setScope('selection')} disabled=${!selection} />
-                <${Button} small label=${`All (${pendingAll})`} ariaPressed=${scope === 'all' || !selection} onClick=${() => setScope('all')} />
+                <${Button} small label=${`All (${pendingAll} proposals · ${adjustments.length} adjustments)`} ariaPressed=${scope === 'all' || !selection} onClick=${() => setScope('all')} />
             </div>
             <label class="cs-toggle cs-small"><input type="checkbox" checked=${showDecided} onChange=${e => setShowDecided(e.currentTarget.checked)} /> decided</label>
         </div>
+        ${shown.map(c => html`<${Button} key=${c.id} label=${`Review adjustment · ${c.card.data.name}`} onClick=${() => review(c.id)} />`)}
         ${list.length ? list.map(p => html`<${ProposalCard} key=${p.id} store=${store} project=${project} proposal=${p} />`)
-            : html`<${Empty} icon="wand-magic-sparkles" title="No proposals here">AI suggestions appear here for review. Nothing is applied until you accept it.</${Empty}>`}
+            : !shown.length && html`<${Empty} icon="wand-magic-sparkles" title="No pending reviews here">Field proposals and character adjustments appear here.</${Empty}>`}
     `;
 }
 
@@ -98,7 +102,7 @@ function SnapshotsPanel({ store, env, project }) {
                 <${Button} small label="Restore" onClick=${() => restore(s)} disabled=${busy} />
             </li>`)}</ul>`}
         <h4 style="margin:8px 0 2px">Live SillyTavern backups <${Badge}>${backups.length}</${Badge}></h4>
-        <div class="cs-muted cs-small">Before the studio writes to SillyTavern it stores what it overwrote. Restoring writes it back.</div>
+        <div class="cs-muted cs-small">Only the live backups listed here can be restored. A Studio snapshot does not undo a live install.</div>
         <ul class="cs-list">${[...backups].reverse().map(b => html`<li class="cs-list-item" key=${b.id}>
             <${Icon} name="plug" /><span class="cs-grow">${backupLabel(b)}<br /><span class="cs-muted cs-small">${new Date(b.time).toLocaleString()}</span></span>
             <${Button} small label="Restore in ST" onClick=${() => restoreBackup(store, env, b)} />

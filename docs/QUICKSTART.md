@@ -9,7 +9,7 @@ Open Creative Studio with the feather in SillyTavern’s top bar, or **Ctrl+Shif
 - **Write a character** starts a blank character you can fill in yourself.
 - **Generate with AI** turns an idea into a character. Choose **Character & openings** for a focused start, **Character & world** to add lore and image prompts, or **Complete toolkit** for presets, text cleanup and Quick Replies too. Customize tone and individual steps if needed. Your idea and scope are saved when you leave the page.
 
-AI generation uses the connection selected in **AI setup** and your provider’s normal usage terms. Importing, editing and exporting do not need an AI connection.
+AI generation uses the connection selected in **Studio tools → AI setup** and your provider’s normal usage terms. Importing, editing and exporting do not need an AI connection.
 
 ## Create the first portrait with NanoGPT (1.3.5 fork)
 
@@ -81,7 +81,7 @@ It leads over other voice/style instructions for AI-written dialogue and opening
 boxes work in both **Structured** and **Raw text**. For example: “Clipped London accent; questions end in ‘yeah?’;
 keep slang light.” This is writing guidance, not a text-to-speech setting.
 
-The top bar tells you whether AI edits apply directly or wait for review. You can undo project changes with **Ctrl+Z** outside text fields. **Advanced tools → AI instructions** lets you inspect, change and reset the writing instructions.
+**Studio tools** shows whether ordinary AI field edits apply directly or wait for review. **Adjust with AI** always waits for approval. You can undo project changes with **Ctrl+Z** outside text fields. **Advanced tools → AI instructions** lets you inspect, change and reset the writing instructions.
 
 ## Add a portrait and world details
 
@@ -111,8 +111,8 @@ Use **Create as new SillyTavern character**, or **Review & apply** for an existi
 
 ## Find the rest
 
-**Advanced tools** contains writing presets, text cleanup (regex), Quick Replies and AI instructions. The character editor’s **Advanced** button reveals prompt overrides, metadata, extension data and compatibility checks.
+**Advanced tools** contains writing presets, text cleanup (regex), Quick Replies and AI instructions. In the character editor, **Character tools** reveals prompt overrides, metadata, extension data and compatibility checks.
 
-To remove an advanced item, use **Delete** beside its name in the project library or workshop list. **Delete set** removes a whole Quick Reply set; **Delete button** removes only the selected reply. **Delete preset** removes the whole preset; custom prompts have their own Delete control. The confirmation names the item and explains what is included. These actions affect the project copy, leaving installed SillyTavern items alone. Choose **Undo** in the notification to restore it. The top-bar Undo remains available after the notification closes. Built-in prompt slots can be disabled with their checkbox instead of deleted.
+To remove an advanced item, use **Delete** beside its name in the project library or workshop list. **Delete set** removes a whole Quick Reply set; **Delete button** removes only the selected reply. **Delete preset** removes the whole preset; custom prompts have their own Delete control. The confirmation names the item and explains what is included. These actions affect the project copy, leaving installed SillyTavern items alone. Choose **Undo** in the notification to restore it. **Studio tools → Undo** remains available after the notification closes. Built-in prompt slots can be disabled with their checkbox instead of deleted.
 
-**Help** is searchable, works without AI, and has buttons that open the relevant screen. **Find** / **Ctrl+K** jumps to workshops, characters and actions. On small screens, **Project items** opens the project library.
+**Help** is searchable, works without AI, and has buttons that open the relevant screen. **Find** / **Ctrl+K** jumps to workshops, characters and actions. **Project items** shows or hides the project library.

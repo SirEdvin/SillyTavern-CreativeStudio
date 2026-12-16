@@ -3,7 +3,7 @@ import { stContext } from './env.js';
 import { savedNanoKey, saveNanoKey, forgetSavedNanoKey, initNanoKeyStore } from './nano-key-store.js';
 export { saveNanoKey };
 import { bytesToBase64, base64ToBytes } from '../core/bytes.js';
-import { sniffImageMime } from '../ui/media.js';
+import { sniffImageMime } from '../core/png.js';
 
 export const NANO_ORIGIN = 'https://api.nano-gpt.com';
 export const NANO_SECRET = 'api_key_nanogpt';

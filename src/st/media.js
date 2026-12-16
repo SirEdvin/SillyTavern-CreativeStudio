@@ -1,18 +1,10 @@
 // Media helpers (browser only): store images in project media, convert to PNG for card export.
 import { uid } from '../core/bytes.js';
-import { isPng } from '../core/png.js';
+import { isPng, sniffImageMime } from '../core/png.js';
 import { upsertArtifact, editArtifactField, setSprite } from '../core/project.js';
 import { pictureTarget } from '../core/pictures.js';
 
 const EXT_BY_MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
-
-export function sniffImageMime(bytes) {
-    if (isPng(bytes)) return 'image/png';
-    if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
-    if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57 && bytes[9] === 0x45) return 'image/webp';
-    if (bytes[0] === 0x47 && bytes[1] === 0x49) return 'image/gif';
-    return 'application/octet-stream';
-}
 
 /** Convert any browser-decodable image to PNG bytes (card chunks can only live in PNG). */
 export async function toPngBytes(bytes) {

@@ -26,11 +26,11 @@ export function PicturesArea(props) {
                 ${avatar && html`<img src=${avatar.url} alt="" />`}
                 <div><span class="cs-muted cs-small">Working on</span><strong>${ch.card.data.name || 'Unnamed character'}</strong><span class="cs-muted cs-small">Prompts, pictures and expressions stay with this character.</span></div>
                 <div class="cs-spacer"></div><${Button} small label="Back to character" onClick=${() => select('characters', ch.id)} />
-                <${Button} small label="Change character" onClick=${() => { setSelection(null); setArea('characters'); }} />
+                <${Button} small label="Change character" onClick=${() => setArea('characters')} />
                 <${DeleteCharacterButton} store=${props.store} env=${props.env} project=${project} character=${ch} onDeleted=${() => setSelection(null)} />
             </div><${CharacterPictures} ...${props} ch=${ch} key=${ch.id} />`
             : html`<${Empty} icon="user" title="Choose the character you’re working on">Pictures will stay with that character as you move around the studio.
-                <div class="cs-row"><${Button} kind="primary" label="Choose a character" onClick=${() => { setSelection(null); setArea('characters'); }} /></div>
+                <div class="cs-row"><${Button} kind="primary" label="Choose a character" onClick=${() => setArea('characters')} /></div>
             </${Empty}>`}
         </div>`;
 }
@@ -83,7 +83,7 @@ export function MediaView({ store, env, project, selection, setSelection, select
         env.toast(`Removed ${m.name}. Ctrl+Z brings it back.`, 'ok', 5000);
     };
     return html`<div class="cs-area-head">
-            <${Button} small icon="arrow-left" label="Back to pictures" onClick=${() => { setSelection(null); setArea('media'); }} />
+            <${Button} small icon="arrow-left" label="Back to pictures" onClick=${() => setArea('media')} />
             <h3><${Icon} name=${m.kind === 'image' ? 'image' : 'file'} /> ${m.name}</h3>
             <div class="cs-spacer"></div>
             <${Button} icon="trash" kind="danger" label="Remove from project" onClick=${remove} />

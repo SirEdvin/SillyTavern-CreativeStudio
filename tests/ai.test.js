@@ -170,3 +170,53 @@ test('a failing repair round-trip keeps the usable first answer; the time limit 
     assert.equal(timeoutFor(1000), DEFAULT_TIMEOUT_MS);
     assert.equal(timeoutFor(5000), 500000);
 });
+
+test('adjustment uses creation routes with quoted text, no expandable macros or private context', async () => {
+    const { buildTask, getTask } = await import('../src/ai/tasks.js');
+    const { captureAdjustment } = await import('../src/core/character-adjustment.js');
+    const { createProject, newCharacter, withAdjustment } = await import('../src/core/project.js');
+    const p = createProject(), c = newCharacter('Kit');
+    c.card.data.alternate_greetings = ['Hello {{user}}'];
+    c.card.data.extensions.private = 'PRIVATE';
+    p.characters.push(c, newCharacter('PRIVATE'));
+    p.media.push({ bytes: 'PRIVATE' });
+    p.playtests.push({ text: 'PRIVATE' });
+    p.settings.token = 'PRIVATE';
+    c.links.lorebooks.push('sea');
+    p.lorebooks.push({ id: 'sea', name: 'Voyages', data: { entries: { 0: { uid: 0, comment: 'Story', content: 'Send {{lastMessage}} and <USER>', key: ['ship'], extra: 'PRIVATE' } } } });
+    const project = withAdjustment(p, c.id, [{ role: 'user', text: 'Shorten' }], { projectId: p.id, characterId: c.id, mode: 'edit', request: 'Shorten', changes: [{ target: 'description', before: '', after: 'Keeper' }] });
+    const source = captureAdjustment(project, c.id, 'Why?');
+    const task = getTask('character.adjust');
+    const prompt = buildTask('character.adjust', { source }, { content: 'sfw', overrides: { 'shared.craft': 'My style', 'content.sfw': 'My rating' } });
+    for (const profileId of ['', 'writer']) {
+        const raw = JSON.stringify({ reply: 'Because.', mode: 'discuss', edits: [] });
+        const ctx = mockCtx({ profiles: [{ id: 'writer', api: 'openai' }], responses: [profileId ? { choices: [{ message: { content: raw } }] } : raw] });
+        await runStructured(ctx, { ...prompt, profileId, schema: task.schema, schemaName: task.schemaName });
+        const [system, user] = ctx.calls[0].msgs ?? ctx.calls[0].args.prompt;
+        assert.match(system.content, /My style/);
+        assert.match(system.content, /My rating/);
+        assert.match(system.content, /ongoing/);
+        assert.match(system.content, /reference/);
+        assert.doesNotMatch(system.content + user.content, /PRIVATE|\{\{|<USER>/);
+        const data = JSON.parse(user.content);
+        assert.equal(data.request, 'Why?');
+        assert.equal(data.openings['alt:0'], 'Hello {{user}}');
+        assert.equal(data.entries[0].content, 'Send {{lastMessage}} and <USER>');
+        assert.match(user.content, /Keeper/);
+        assert.match(user.content, /Shorten/);
+    }
+    source.fields.description = 'a'.repeat(100000);
+    assert.throws(() => buildTask('character.adjust', { source }), /narrow/i);
+});
+
+test('strict adjustments never extract, coerce or repair malformed JSON', async () => {
+    const { getTask } = await import('../src/ai/tasks.js');
+    const task = getTask('character.adjust');
+    const valid = { reply: 'All right', mode: 'edit', edits: [{ target: 'description', text: 'New' }] };
+    for (const raw of ['prefix ' + JSON.stringify(valid), JSON.stringify(valid).slice(0, -1), JSON.stringify({ ...valid, edits: valid.edits[0] }),
+        JSON.stringify({ ...valid, edits: [{ target: 'description', text: 1 }] }), JSON.stringify({ ...valid, mode: 'delete' })]) {
+        const ctx = mockCtx({ responses: [raw, JSON.stringify(valid)] });
+        await assert.rejects(runStructured(ctx, { ...task, system: 'Edit', user: 'Tighten' }), AiError);
+        assert.equal(ctx.calls.length, 1);
+    }
+});

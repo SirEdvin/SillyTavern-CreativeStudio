@@ -6,7 +6,7 @@ import { exportCard } from './cardio.js';
 import { isPng, readCardChunks } from './png.js';
 import { detectCardVersion } from './card.js';
 import { unzipSync } from '../../vendor/fflate.mjs';
-import { artifactName, dependencyReport, cardForSt, PROJECT_SCHEMA } from './project.js';
+import { artifactName, dependencyReport, cardForSt, ownedAdjustmentChats, PROJECT_SCHEMA } from './project.js';
 import { KINDS, stripSensitive } from './preset.js';
 
 
@@ -21,7 +21,13 @@ const safe = s => String(s || 'untitled').replace(/[\\/:*?"<>|]+/g, '_').trim().
 export function buildBundle(project, opts = {}) {
     const files = {};
     const notes = [];
-    const put = (path, value) => { files[path] = typeof value === 'string' ? utf8Encode(value) : value; };
+    const paths = new Map();
+    const put = (path, value, source = path) => {
+        const key = path.toLowerCase();
+        if (paths.has(key)) throw Error(`“${paths.get(key)}” and “${source}” both export to ${path}. Rename one and retry.`);
+        paths.set(key, source);
+        files[path] = typeof value === 'string' ? utf8Encode(value) : value;
+    };
     const entries = [];
     const cardFormat = opts.cardFormat ?? 'png-v3';
 
@@ -45,7 +51,7 @@ export function buildBundle(project, opts = {}) {
         const name = safe(lb.name);
         const data = clone(lb.data);
         delete data.originalData;
-        put(`worlds/${name}.json`, JSON.stringify(data, null, 4));
+        put(`worlds/${name}.json`, JSON.stringify(data, null, 4), lb.name);
         const linkedBy = project.characters.filter(c => cards.get(c.id).data.extensions?.world === name).map(c => c.card.data.name);
         entries.push({ type: 'lorebook', name: lb.name, path: `worlds/${name}.json`, entries: Object.keys(data.entries ?? {}).length, linkedBy });
     }
@@ -55,7 +61,7 @@ export function buildBundle(project, opts = {}) {
         if (pr.kind === 'cc') data = stripSensitive(data);
         if (['instruct', 'context', 'sysprompt', 'reasoning'].includes(pr.kind)) data.name = pr.name;
         const folder = { cc: 'OpenAI Settings', textgen: 'TextGen Settings', instruct: 'instruct', context: 'context', sysprompt: 'sysprompt', reasoning: 'reasoning' }[pr.kind];
-        put(`presets/${folder}/${name}.json`, JSON.stringify(data, null, 4));
+        put(`presets/${folder}/${name}.json`, JSON.stringify(data, null, 4), pr.name);
         entries.push({ type: 'preset', kind: pr.kind, apiId: KINDS[pr.kind].apiId, name: pr.name, path: `presets/${folder}/${name}.json`, presetRegex: data.extensions?.regex_scripts?.length ?? 0 });
     }
     if (project.regexScripts.length) {
@@ -64,7 +70,7 @@ export function buildBundle(project, opts = {}) {
     }
     for (const s of project.qrSets) {
         const name = safe(s.data.name);
-        put(`quick-replies/${name}.json`, JSON.stringify(s.data, null, 4));
+        put(`quick-replies/${name}.json`, JSON.stringify(s.data, null, 4), s.data.name);
         entries.push({ type: 'quick-reply-set', name: s.data.name, path: `quick-replies/${name}.json`, buttons: s.data.qrList.length, links: { global: s.links?.global ?? true, characters: (s.links?.characters ?? []).map(id => project.characters.find(c => c.id === id)?.card.data.name).filter(Boolean) } });
     }
     for (const cp of project.connectionProfiles) {
@@ -85,6 +91,7 @@ export function buildBundle(project, opts = {}) {
     put('manifest.json', JSON.stringify(manifest, null, 2));
     put('README.md', readme(project, manifest, deps));
     const studio = clone(project);
+    studio.adjustmentChats = ownedAdjustmentChats(studio);
     studio.history = studio.history.slice(-500);
     put('project.studio.json', JSON.stringify(studio));
     return { files, manifest, notes };
@@ -100,7 +107,7 @@ function readme(project, manifest, deps) {
     const L = [];
     L.push(`# ${project.name}`, '');
     if (project.premise) L.push(project.premise, '');
-    L.push(`Built with Creative Studio for SillyTavern ${manifest.target.version}. This bundle contains SillyTavern-native files. Install them in the order below.`, '');
+    L.push(`Built with Creative Studio for SillyTavern ${manifest.target.version}. Private backup: project.studio.json includes history, editing conversations and pending changes. Share only approved native cards and World Info files. Install them in the order below.`, '');
     const by = t => manifest.entries.filter(e => e.type === t);
     let n = 1;
     if (by('preset').length) {
@@ -150,7 +157,7 @@ function readme(project, manifest, deps) {
     }
     const missing = deps.flatMap(d => d.missing.map(m => `${d.name}: ${m}`));
     if (missing.length) L.push('## Missing links (fix before sharing)', '', ...missing.map(m => `- ${m}`), '');
-    L.push('## Re-opening in Creative Studio', '', '`project.studio.json` is the full project (including history and AI proposals). Import it from the Project area.', '');
+    L.push('## Re-opening in Creative Studio', '', '`project.studio.json` is the full project (including history and AI proposals). Import it from Home → Project details & notes.', '');
     return L.join('\n');
 }
 

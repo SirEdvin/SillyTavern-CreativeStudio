@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProject, newCharacter, setStAvatar, assertStTarget } from '../src/core/project.js';
-import { characterFromSt, createLinkedStCharacter } from '../src/ui/st-pull.js';
-import { createStore } from '../src/ui/store.js';
+import { characterFromSt, createLinkedStCharacter } from '../src/st/st-pull.js';
+import { createStore } from '../src/core/store.js';
 import { blankPng } from '../src/core/png.js';
 
 function fixture() {

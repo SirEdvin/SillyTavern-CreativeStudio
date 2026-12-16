@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProject,newCharacter } from '../src/core/project.js';
-import { createStore } from '../src/ui/store.js';
+import { createStore } from '../src/core/store.js';
 import { blankPng,writeCardChunks } from '../src/core/png.js';
 import { setNanoSessionKey } from '../src/st/nanogpt.js';
 import { illustrateChatMessage } from '../src/st/chat-scene.js';
@@ -13,7 +13,7 @@ function fixture(){
     let savedChat=structuredClone(ctx.chat);ctx.saveChat=async()=>{savedChat=structuredClone(ctx.chat)};
     globalThis.SillyTavern={getContext:()=>({...ctx})};setNanoSessionKey('fixture-only-not-a-real-key',ctx);
     const calls={llm:0,paid:0,exports:0,saves:[]},store=createStore(project),png=blankPng();
-    const env={toast:()=>{},saveNow:async()=>{},saveState:()=>({status:'idle'}),storage:{listProjects:async()=>[],saveProject:async(p,opts)=>{calls.saves.push({project:structuredClone(p),opts});return {where:'server',revision:'revision-'+calls.saves.length}},saveMedia:async(pid,mid)=>`user/files/${pid}-${mid}.png`,loadMediaBytes:async()=>png}};
+    const env={toast:()=>{},saveNow:async()=>({where:'server'}),storage:{listProjects:async()=>[],saveProject:async(p,opts)=>{calls.saves.push({project:structuredClone(p),opts});return {where:'server',revision:'revision-'+calls.saves.length}},saveMedia:async(pid,mid)=>`user/files/${pid}-${mid}.png`,loadMediaBytes:async()=>png}};
     globalThis.fetch=async url=>{if(url==='/api/characters/export'){calls.exports++;return new Response(writeCardChunks(png,{chara:JSON.stringify(character.card.data)}))}if(url.startsWith('/api/sprites/get?'))return Response.json([]);throw new Error('Unexpected request '+url)};
     const llm=async()=>{calls.llm++;return {value:{scene:'Rainy railway platform',instruction:'Use the portrait as identity reference; put her in a black coat on the rainy platform.'}}};
     const generate=async args=>{await args.beforeSubmit();calls.paid++;return {bytes:png,model:'editing-model'}};
@@ -70,4 +70,17 @@ test('local bookkeeping updates during LLM work do not cause a false cross-devic
 test('unverified chat persistence reports failure but keeps the visible image and blocks a second payment',async()=>{
     const f=fixture();f.ctx.saveChat=async()=>{};
     try{await assert.rejects(f.run(),/persist|sav|verif/i);assert.equal(f.ctx.chat[0].extra.media.length,1);await assert.rejects(f.run(),/already.*image/i);assert.equal(f.calls.paid,1)}finally{delete globalThis.SillyTavern}
+});
+
+test('a gallery save without server confirmation cannot attach an image', async () => {
+    for (const where of ['browser', 'failed', undefined]) {
+        const f = fixture();
+        let count = 0;
+        f.env.saveNow = async () => ({ where: ++count === 1 ? 'server' : where });
+        try {
+            await assert.rejects(f.run(), /No chat image was attached/);
+            assert.equal(f.calls.paid, 1);
+            assert.equal(f.ctx.chat[0].extra?.media, undefined);
+        } finally { delete globalThis.SillyTavern; }
+    }
 });

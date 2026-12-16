@@ -6,8 +6,8 @@ import {createProject,cardForSt} from '/src/core/project.js';
 import {setOpeningEntry,openingEntries} from '/src/core/opening-illustrations.js';
 import {exportCard} from '/src/core/cardio.js';
 import {importCard} from '/src/ui/importer.js';
-import {createStore} from '/src/ui/store.js';
-import {decodeOpeningPng,verifyOpeningImages} from '/src/ui/opening-assets.js';
+import {createStore} from '/src/core/store.js';
+import {decodeOpeningPng,verifyOpeningImages} from '/src/st/opening-assets.js';
 const assert=(v,m)=>{if(!v)throw new Error(m)};
 window.runOpeningCorruptionTests=async()=>{
  const bad=encodeChunks(extractChunks(blankPng()).map(c=>({name:c.name,data:c.name==='IDAT'?new Uint8Array([0,1,2,3]):c.data})));validateOpeningPng(bad);

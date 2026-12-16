@@ -14,7 +14,8 @@ export function selectCharacterAvatar(project, projectId, characterId, mediaId) 
     return editArtifactField(next, 'characters', characterId, 'avatarMediaId', mediaId, { summary: 'Chose avatar image' });
 }
 
-export function workingCharacter(project) {
+export function workingCharacter(project, explicitId) {
+    if (explicitId) return project.characters.find(c => c.id === explicitId) ?? null;
     const id = project.workspace?.characterId;
     if (id) return project.characters.find(c => c.id === id) ?? null;
     return project.characters.length === 1 ? project.characters[0] : null;
