@@ -1,6 +1,6 @@
 // Project assembly: overview, health, relationships/dependencies, publish bundle, deliberate apply-to-SillyTavern plan.
 import { html, useState, useMemo, useEffect, Button, Icon, Badge, TextInput, TextArea, Section, Empty, Diagnostics, Modal, Toggle, Select, downloadBlob, pickFile, cx } from '../kit.js';
-import { dependencyReport, artifactName, findArtifact, logHistory, createProject, cardForSt, stWorldName, newCharacter, upsertArtifact } from '../../core/project.js';
+import { dependencyReport, artifactName, findArtifact, logHistory, createProject, cardForSt, stWorldName, newCharacter, upsertArtifact, linkedStAvatar, assertStTarget } from '../../core/project.js';
 import { validateCardV3 } from '../../core/card.js';
 import { lintWorld } from '../../core/lorebook.js';
 import { lintCc } from '../../core/preset.js';
@@ -10,14 +10,14 @@ import { buildBundle } from '../../core/bundle.js';
 import { exportCard } from '../../core/cardio.js';
 import { zipSync } from '../../../vendor/fflate.mjs';
 import { mediaBytes, toPngBytes } from '../media.js';
-import { applyCardToSt, importIntoSt, saveStWorld, saveStPreset, saveStGlobalRegex, getStCharacter, listStWorlds, listStPresets } from '../../st/live.js';
+import { applyCardToSt, saveStWorld, saveStPreset, saveStGlobalRegex, listStWorlds, listStPresets } from '../../st/live.js';
 import { installQrSetLive } from '../../st/stscript-live.js';
 import { recordBackup } from '../inspector.js';
 import { KINDS, stripSensitive } from '../../core/preset.js';
 import { clone } from '../../core/bytes.js';
 import { Generator } from '../generator.js';
 import { CARD_FILES, importAnyFile, openCardImport } from '../importer.js';
-import { openPullPicker } from '../st-pull.js';
+import { openPullPicker, createLinkedStCharacter } from '../st-pull.js';
 import { CharacterLibrary } from '../character-library.js';
 import {collectOpeningExport,verifyOpeningImages} from '../opening-assets.js';
 import {openingStorageError} from '../../core/opening-illustrations.js';
@@ -185,18 +185,18 @@ function ApplyPlan({ store, env, project, onClose }) {
             } });
         }
         for (const c of project.characters) {
-            const linked = c.origin?.kind === 'st' ? c.origin.avatar : c.stAvatar;
+            const linked = linkedStAvatar(c);
             items.push({ key: `ch:${c.id}`, label: linked ? `Update character ${c.card.data.name} (${linked})` : `Create character ${c.card.data.name}`, run: async () => {
                 if (linked) {
-                    const r = await applyCardToSt(linked, cardForSt(project, c), c.topLevelExtras);
+                    const r = await applyCardToSt(linked, cardForSt(project, c), c.topLevelExtras, () => assertStTarget(store.get(), project.id, c));
                     return { backup: r.backup, error:r.error||r.openingError, note: r.fidelity.length ? `${r.fidelity.length} field difference(s) after save` : 'verified' };
                 }
                 const m = c.avatarMediaId ? findArtifact(project, 'media', c.avatarMediaId) : null;
                 const image = m ? await toPngBytes(await mediaBytes(env, m)) : null;
                 const card=cardForSt(project,c);await verifyOpeningImages(card);
-                const avatar = await importIntoSt(exportCard('png-v3', { card, topLevelExtras: c.topLevelExtras, image }).bytes, 'png', `${c.card.data.name}.png`);
-                store.update(p => ({ ...p, characters: p.characters.map(x => (x.id === c.id ? { ...x, stAvatar: avatar } : x)) }), 'link ST character');
-                return { note: `created ${avatar}`, error:openingStorageError(card,await getStCharacter(avatar)) };
+                const { bytes } = exportCard('png-v3', { card, topLevelExtras: c.topLevelExtras, image });
+                const { avatar, stored } = await createLinkedStCharacter(store, project.id, c, bytes, `${c.card.data.name}.png`);
+                return { note: `created and linked ${avatar}`, error:openingStorageError(card, stored) };
             } });
         }
         if (project.regexScripts.length) items.push({ key: 'rx:global', label: `Replace ST global regex with ${project.regexScripts.length} project script(s)`, run: () => saveStGlobalRegex(project.regexScripts.map(r => clone(r.script))) });

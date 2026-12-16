@@ -85,6 +85,13 @@ test('cancelled jobs and portrait changes do not generate or attach an unrelated
     const g = fixture();
     await assert.rejects(g.run({ runLlm: async (...args) => { const r = await g.llm(...args); g.store.get().characters[0].avatarMediaId = 'new'; return r; } }), /portrait.*changed/i);
     assert.deepEqual(g.calls, ['portrait', 'llm']);
+    const relink = fixture();
+    await assert.rejects(relink.run({ runLlm: async (...args) => {
+        const r = await relink.llm(...args);
+        relink.store.get().characters[0].stAvatar = 'different.png';
+        return r;
+    } }), /link.*changed/i);
+    assert.deepEqual(relink.calls, ['portrait', 'llm']);
     const h = fixture();
     await assert.rejects(h.run({ generate: async () => { h.ctx.getCurrentChatId = () => 'chat-b'; return { bytes: h.png }; } }), /chat.*changed/i);
     assert.equal(h.store.get().media.length, 1);

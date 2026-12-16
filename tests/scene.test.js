@@ -26,6 +26,18 @@ test('scene snapshot uses the selected character and chronological recent dialog
     assertSceneCurrent(ctx, scene);
 });
 
+test('changing or clearing the live link overrides both import and portrait provenance', () => {
+    const { character, ctx } = fixture();
+    character.portraitSource = { avatar: 'mara.png' };
+    character.stAvatar = 'mara1.png';
+    assert.throws(() => captureScene(ctx, character), /different character/);
+    ctx.characters[0].avatar = 'mara1.png';
+    assert.equal(captureScene(ctx, character).avatar, 'mara1.png');
+    character.stAvatar = '';
+    ctx.characters[0].avatar = 'mara.png';
+    assert.throws(() => captureScene(ctx, character), /link/i);
+});
+
 test('scene context is bounded while preserving the newest visible moment', () => {
     const { character, ctx } = fixture();
     ctx.chat = Array.from({ length: 80 }, (_, i) => ({ name: 'Mara', mes: `${i}: ${'x'.repeat(2000)}` }));

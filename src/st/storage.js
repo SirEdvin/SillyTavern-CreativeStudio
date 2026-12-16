@@ -4,7 +4,7 @@
 // Fallback: an in-browser key/value cache (localforage/IndexedDB) when the server write fails.
 
 import { bytesToBase64, utf8Encode, clone } from '../core/bytes.js';
-import { migrateProject, makeSnapshot } from '../core/project.js';
+import { migrateProject, makeSnapshot, linkedStAvatar } from '../core/project.js';
 
 const INDEX = 'cstudio-index.json';
 const projectFile = id => `cstudio-p-${safe(id)}.json`;
@@ -133,7 +133,7 @@ export function createStorage(transport) {
                     const idx = await readIndex(true);
                     const prev = idx.projects.find(p => p.id === doc.id) ?? {};
                     // stAvatars: which SillyTavern characters live in this project ("Open in Creative Studio" returns to it).
-                    const stAvatars = doc.characters.map(c => (c.origin?.kind === 'st' ? c.origin.avatar : c.stAvatar)).filter(Boolean);
+                    const stAvatars = doc.characters.map(linkedStAvatar).filter(Boolean);
                     const entry = { ...prev, id: doc.id, name: doc.name, modified: doc.modified, characters: doc.characters.length, stAvatars };
                     const others = idx.projects.filter(p => p.id !== doc.id);
                     await writeIndex({ ...idx, projects: [...others, entry], lastOpen: activate ? doc.id : idx.lastOpen });

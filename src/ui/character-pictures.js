@@ -6,7 +6,7 @@ import { useAiTask, AiStatus } from './ai.js';
 import { ImageSetup } from './image-setup.js';
 import { contentOf, imageRating } from '../core/content.js';
 import { picturePromptFields } from '../core/field-context.js';
-import { findArtifact, editArtifactField } from '../core/project.js';
+import { findArtifact, editArtifactField, linkedStAvatar, assertStTarget } from '../core/project.js';
 import { stSpriteFolder } from '../st/live.js';
 import { saveMedia, saveCharacterPicture, mediaBytes, toPngBytes } from './media.js';
 import { pictureDraft, pictureTarget, selectCharacterAvatar } from '../core/pictures.js';
@@ -88,6 +88,7 @@ export function CharacterPictures({ store, env, project, ch }) {
     const [sceneResult, setSceneResult] = useState(null);
     const [sceneGuidance, setSceneGuidance] = useState('');
     const [chatVersion, refreshChat] = useState(0);
+    const stLinked = linkedStAvatar(ch);
     const [portraitLoading, setPortraitLoading] = useState(false);
     const [portraitCheckedFor, setPortraitCheckedFor] = useState('');
     const [portraitError, setPortraitError] = useState('');
@@ -101,7 +102,7 @@ export function CharacterPictures({ store, env, project, ch }) {
             .catch(e => { if (active) setPortraitError(e.message); })
             .finally(() => { if (active) { setPortraitLoading(false); setPortraitCheckedFor(`${project.id}/${ch.id}`); } });
         return () => { active = false; };
-    }, [store, env, project.id, ch.id, portraitAttempt]);
+    }, [store, env, project.id, ch.id, stLinked, portraitAttempt]);
     const job = useRef(false);
     const [spriteSet, setSpriteSet] = useState('core');
     const [progress, setProgress] = useState(null);
@@ -122,7 +123,7 @@ export function CharacterPictures({ store, env, project, ch }) {
         const requested = () => refreshChat(value => value + 1);
         globalThis.addEventListener('cs-scene-shortcut', requested);
         return () => { sceneStop.current?.abort(); globalThis.removeEventListener('cs-scene-shortcut', requested); for (const type of types) ctx.eventSource?.removeListener?.(type, changed); };
-    }, [ch.id, project.id]);
+    }, [ch.id, project.id, stLinked]);
     const d = ch.card.data;
     const draft = pictureDraft(ch);
     const currentCharacter = () => pictureTarget(store.get(), project.id, ch.id);
@@ -145,7 +146,7 @@ export function CharacterPictures({ store, env, project, ch }) {
     const sprites = ch.sprites ?? {};
     const spriteIds = new Set(Object.values(sprites));
     const gallery = project.media.filter(m => m.kind === 'image' && (m.id === ch.avatarMediaId || ((ch.links?.media ?? []).includes(m.id) && !spriteIds.has(m.id))));
-    const stLinked = ch.origin?.kind === 'st' ? ch.origin.avatar : ch.stAvatar;
+
     // Legacy spriteSource='fresh' never overrides the character's visible portrait reference.
     const avatarPic = ch.avatarMediaId ? findArtifact(project, 'media', ch.avatarMediaId) : null;
     const fromAvatar = !!avatarPic;
@@ -296,10 +297,13 @@ export function CharacterPictures({ store, env, project, ch }) {
             const m = findArtifact(project, 'media', id);
             if (m) bytes[label] = await mediaBytes(env, m);
         }
-        const folder = stLinked ? stSpriteFolder(stLinked, d.name) : d.name;
+        assertStTarget(store.get(), project.id, ch);
+        const spriteName = stLinked ? stContext().characters?.find(c => c.avatar === stLinked)?.name : d.name;
+        if (!spriteName) throw new Error('Check the linked character in Export & use before installing expressions.');
+        const folder = stLinked ? stSpriteFolder(stLinked, spriteName) : spriteName;
         const r = await installSprites(folder, bytes);
         const ok = r.filter(x => x.ok).length;
-        setExpressionStatus(`Installed ${ok} of ${r.length} expressions for ${d.name}. Enable Character Expressions in SillyTavern and open a chat with this character.`);
+        setExpressionStatus(`Installed ${ok} of ${r.length} expressions for ${spriteName}. Enable Character Expressions in SillyTavern and open a chat with this character.`);
         env.toast(`Installed ${ok} of ${r.length} sprite(s) in characters/${folder}. Turn on Character Expressions in SillyTavern's extensions to see them.`, ok === r.length ? 'ok' : 'error', 8000);
     });
 
@@ -314,7 +318,7 @@ export function CharacterPictures({ store, env, project, ch }) {
             ${avatarPic ? html`<img src=${avatarPic.url} alt=${`${d.name}'s current portrait`} />` : html`<div class="cs-portrait-placeholder"><${Icon} name="user" /></div>`}
             <div><strong>${avatarPic ? `${d.name}’s current avatar` : portraitLoading ? 'Loading character portrait…' : 'No avatar selected'}</strong>
                 <p>${avatarPic ? 'This single image is your character card’s avatar and the reference for new expressions. Click a saved picture below to change it.' : portraitLoading ? 'Checking for this character’s existing image.' : 'Upload a portrait here or generate one below. The first portrait becomes the picture on your character card.'}</p>
-                ${avatarPic && ch.portraitSource?.mediaId === avatarPic.id && html`<p class="cs-small cs-muted">Loaded from this character’s PNG in SillyTavern.</p>`}
+                ${avatarPic && ch.portraitSource?.mediaId === avatarPic.id && html`<p class="cs-small cs-muted">Loaded from ${ch.portraitSource.avatar} in SillyTavern.</p>`}
                 ${!avatarPic && portraitError && html`<p role="alert" class="cs-err-text">Could not load the existing portrait: ${portraitError}</p>
                     <${Button} small label="Retry loading portrait" onClick=${() => setPortraitAttempt(v => v + 1)} disabled=${portraitLoading} />`}
                 <${Button} icon="file-image" label="Upload portrait…" onClick=${uploadPortrait} disabled=${!!busy} />
@@ -429,7 +433,7 @@ export function CharacterPictures({ store, env, project, ch }) {
                 ${busy === 'sprites' && html`<${Button} small icon="stop" label="Stop" onClick=${() => stop.current?.abort()} />`}
                 ${Object.keys(sprites).length > 0 && !busy && html`<${Button} small icon="rotate" label="Regenerate expressions" onClick=${newFace} disabled=${!comfy || !ready || !settings?.ckpt || !avatarPic} />`}
                 ${Object.keys(sprites).length > 0 && html`<${Button} small icon="upload" label=${busy === 'install' ? 'Installing…' : 'Install in SillyTavern'} onClick=${install} disabled=${!!busy}
-                    title=${stLinked ? `Upload to characters/${d.name}/ (Character Expressions)` : 'Uploads to characters/<name>/ in SillyTavern; create the character there too (Export & SillyTavern tab)'} />`}
+                    title=${stLinked ? `Upload expressions for ${stLinked}` : 'Uploads to characters/<name>/ in SillyTavern; create the character there too (Export & use tab)'} />`}
             </div>
             ${expressionStatus && html`<div role="status" class="cs-expression-status">${expressionStatus}</div>`}
             ${expressionError && html`<div role="alert" class="cs-err-text cs-expression-error">${expressionError}</div>`}

@@ -114,6 +114,7 @@ details when you need them, then use **Export & use** to download a card or send
 | Import a PNG, CHARX or JSON card | **Home → Import a card**, or drop the file into the studio |
 | Improve a character already in SillyTavern | **Home → From SillyTavern**, or the feather in ST's character panel |
 | Generate from an idea | **Home → Generate with AI**; choose **Character & openings**, **Character & world**, or **Complete toolkit** |
+| Change which SillyTavern card a draft updates | **Export & use → Change linked character…**. Search by name, filename or tag. **Unlink character** keeps the draft independent. |
 | Create someone new from two existing characters | **Characters → Remix two characters**; choose two imported cards, set optional locks and word minimums, then **Generate new character** |
 | Create a character from a picture | **Characters → From picture…**; pick a portrait. A vision model writes the name and description (appearance first); the picture becomes the avatar and the appearance reference for later pictures. Needs a Chat Completion creation profile with a vision-capable model. |
 | Write or revise a field with AI | **Ask AI** beside the field; enter your direction, check which earlier fields to include, and choose **Add to it**, **Rewrite**, or **3 takes** |
@@ -410,8 +411,11 @@ Export), or choose **Home → From SillyTavern**.
 - **Or add what it lacks.** *Build the rest for me* says up front what it will add (openings, a lorebook, a preset,
   regex, Quick Replies, image prompts, a portrait) and never overwrites what is already there.
 - **Apply when ready.** In **Export & use**, *Review & apply to SillyTavern…* shows a field-by-field diff for a
-  linked character and backs up what it replaces. *Create as new SillyTavern character* creates a separate card.
-  Click the feather again later and you land back in the same project.
+  linked character and backs up what it replaces. *Create as new SillyTavern character* links your draft to the new card, leaving the original untouched.
+- **Choose the link.** In **Export & use**, check the filename beside *Linked to*. Use *Change linked character…* or
+  *Link to SillyTavern character…* to choose the target for future updates, chat illustrations and the feather shortcut.
+  Linking or unlinking never copies card text or replaces your pictures. If another draft in this project already uses a card,
+  unlink it there first. Project-wide Apply offers to create a new card for an unlinked draft, not update the old one.
 
 Characters the studio sends to SillyTavern arrive already linked to their lorebook, so nothing needs wiring up by hand.
 

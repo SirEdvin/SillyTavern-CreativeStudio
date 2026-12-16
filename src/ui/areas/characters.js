@@ -6,13 +6,13 @@ import {
 import { useAiTask, AiStatus, CreationRoute } from '../ai.js';
 import { pushProposals, PendingFor, isHandsFree } from '../proposals.js';
 import { startGeneration, developCharacter, isRunning, missingSteps } from '../generator.js';
-import { openPullPicker } from '../st-pull.js';
+import { openPullPicker, StCharacterPicker, createLinkedStCharacter } from '../st-pull.js';
 import { useAiAssist } from '../ai-assist.js';
 import { characterContext } from '../field-context.js';
 import { newRun } from '../../ai/pipeline.js';
 import {
     findArtifact, editArtifactField, upsertArtifact, newCharacter, logHistory, acceptProposal, rejectProposal, cardForSt,
-    removeCharacter, isUntouchedBlank,
+    removeCharacter, isUntouchedBlank, linkedStAvatar, assertStTarget, setStAvatar,
 } from '../../core/project.js';
 import { validateCardV3, splitExamples, joinExamples, fieldStats, emptyCardV3, tidyExamples } from '../../core/card.js';
 import { cardFeatureUsage, STATUS_LABEL } from '../../core/compat.js';
@@ -20,7 +20,7 @@ import { exportCard, EXPORT_KINDS, withSpriteAssets } from '../../core/cardio.js
 import { CARD_FIELDS, FIELD_LABELS, tidyTags } from '../../ai/tasks.js';
 import { characterBookToWorld, worldToCharacterBook, normalizeWorld } from '../../core/lorebook.js';
 import { clone, uid } from '../../core/bytes.js';
-import { importIntoSt, applyCardToSt, getStCharacter } from '../../st/live.js';
+import { applyCardToSt, getStCharacter, fidelityReport } from '../../st/live.js';
 import { jsonDiff } from '../../core/diff.js';
 import { saveMedia, mediaBytes, toPngBytes } from '../media.js';
 import { prepareNanoReference } from '../../st/nanogpt.js';
@@ -202,14 +202,15 @@ function CharacterEditor(props) {
         store.update(p => removeCharacter(p, ch.id), 'remove character');
         props.setSelection(null);
     };
-    const ep = { ...props, setData, setPath, d, setTab };
+    const linked = linkedStAvatar(ch);
+    const ep = { ...props, setData, setPath, d, setTab, linked };
     const byline = [ch.kind === 'scenario' ? 'Scenario' : 'Character', d.character_version && `v${d.character_version}`, d.creator && `by ${d.creator}`, d.nickname && `“${d.nickname}”`].filter(Boolean).join(' · ');
     return html`<div class="cs-area-head cs-entity-head" style=${avatar ? `background-image:url("${avatar.url}")` : ''}>
             <${Button} small icon="arrow-left" title="Back to characters" onClick=${() => props.setSelection(null)} />
             ${avatar ? html`<img src=${avatar.url} alt="" width="46" height="46" style="border-radius:6px;object-fit:cover;border:1px solid var(--cs-line)" />`
                 : html`<div class="cs-monogram" aria-hidden="true">${monogram(d.name)}</div>`}
             <div class="cs-entity-title"><h3>${d.name || '(unnamed)'}</h3><span class="cs-byline">${byline}</span></div>
-            ${ch.origin?.kind === 'st' && html`<${Badge} kind="accent" title=${`A copy of ${ch.origin.avatar} from SillyTavern`}>ST</${Badge}>`}
+            ${linked && html`<${Badge} kind="accent" title=${`Linked to ${linked} in SillyTavern`}>ST</${Badge}>`}
             ${pendingCount > 0 && html`<${Badge} kind="accent">${pendingCount} pending</${Badge}>`}
             <div class="cs-spacer"></div>
             <${CreationRoute} store=${store} project=${project} compact />
@@ -345,9 +346,9 @@ function CoreTab(p) {
             <${TextInput} label="Creator" value=${d.creator} onChange=${v => setData('creator', v)} />
             <${TextInput} label="Version" value=${d.character_version} onChange=${v => setData('character_version', v)} />
         </div></${Section}>
-        ${ch.origin?.kind === 'st' && html`<div class="cs-st-copy">
+        ${p.linked && html`<div class="cs-st-copy">
             <${Icon} name="feather-pointed" />
-            <span class="cs-grow">A copy of <strong>${ch.origin.avatar}</strong> from SillyTavern. Improve it here; SillyTavern changes only when you apply it, and its current version is kept as a backup.</span>
+            <span class="cs-grow">Linked to <strong>${p.linked}</strong>. SillyTavern changes only when you apply edits, and its current version is kept as a backup.</span>
             <${Button} small icon="upload" label="Apply to SillyTavern…" onClick=${() => p.setTab('publish')} />
         </div>`}
         <${Section} title="Build more or review this character with AI" open=${false}><div class="cs-row">
@@ -599,7 +600,8 @@ function CompatTab({ ch, issues }) {
     `;
 }
 
-function PublishTab({ store, env, project, ch, d }) {
+function PublishTab({ store, env, project, ch, d, linked }) {
+    const [linkOpen, setLinkOpen] = useState(false);
     const [busy, setBusy] = useState('');
     const [review, setReview] = useState(null);
     const [lastNotes, setLastNotes] = useState([]);
@@ -639,22 +641,33 @@ function PublishTab({ store, env, project, ch, d }) {
             store.update(p => logHistory(p, { target: { type: 'characters', id: ch.id }, action: 'export', summary: `Exported ${kind}` }), 'export');
         } catch (e) { env.toast(`Export failed: ${e.message}`, 'error'); } finally { setBusy(''); }
     };
-    const linked = ch.origin?.kind === 'st' ? ch.origin.avatar : ch.stAvatar;
+    const unlink = () => {
+        store.update(p => setStAvatar(p, project.id, ch, ''), 'unlink ST character', { merge: false });
+        setLastNotes([]);
+        env.toast(`Unlinked ${linked}. Your draft, pictures and SillyTavern card are unchanged.`, 'ok');
+    };
     const prepareApply = async () => {
         setBusy('apply');
         try {
             const current = await getStCharacter(linked);
             const card=cardForSt(project,ch);
             const diff = jsonDiff(current?.data ?? {}, card.data, 'data').filter(x => !/^data\.extensions\.(fav)$/.test(x.path));
-            setReview({ current, diff, card });
+            assertStTarget(store.get(), project.id, ch);
+            setReview({ linked, diff, card });
         } catch (e) { env.toast(`Could not read ${linked} from SillyTavern: ${e.message}`, 'error'); } finally { setBusy(''); }
     };
     const apply = async () => {
         setBusy('apply');
         try {
             await env.storage.saveSnapshot(store.get(), `Before applying ${d.name} to SillyTavern`, 'auto').catch(() => {});
-            if(JSON.stringify(cardForSt(project,ch))!==JSON.stringify(review.card))throw new Error('The character changed since review. Review its changes again before applying.');
-            const { backup, fidelity, renamed, openingError, error } = await applyCardToSt(linked, review.card, ch.topLevelExtras);
+            const checkReview = () => {
+                const latest = store.get();
+                const current = assertStTarget(latest, project.id, ch);
+                if (linked !== review.linked || JSON.stringify(cardForSt(latest, current)) !== JSON.stringify(review.card)) {
+                    throw new Error('The character changed since review. Review its changes again before applying.');
+                }
+            };
+            const { backup, fidelity, renamed, openingError, error } = await applyCardToSt(linked, review.card, ch.topLevelExtras, checkReview);
             recordBackup(store, backup, `Applied ${d.name} to SillyTavern (${linked})`);
             if(error||openingError)throw new Error(error||openingError);
             setLastNotes([
@@ -667,21 +680,18 @@ function PublishTab({ store, env, project, ch, d }) {
         } catch (e) { env.toast(`Apply failed: ${e.message}`, 'error', 8000); } finally { setBusy(''); }
     };
     const createInSt = async () => {
-        if (!(await env.confirm(`Create ${d.name} as a new character in SillyTavern?`, 'The card is imported as a PNG with both chunks; the studio then reads it back to report anything ST changed.'))) return;
+        if (!(await env.confirm(`Create ${d.name} as a new character in SillyTavern?`, 'Studio will link this draft to the new card for future updates and chat illustrations. Existing cards stay unchanged.'))) return;
         setBusy('create');
         try {
             const card = cardForSt(project, ch);
             await verifyOpeningImages(card);
             const r = exportCard('png-v3', { card, topLevelExtras: ch.topLevelExtras, image: await cardImage() });
-            const avatar = await importIntoSt(r.bytes, 'png', `${safeName(d.name)}.png`);
-            const stored = await getStCharacter(avatar);
-            const { fidelityReport } = await import('../../st/live.js');
+            const { avatar, stored } = await createLinkedStCharacter(store, project.id, ch, r.bytes, `${safeName(d.name)}.png`);
             const fid = fidelityReport(card, stored);
-            store.update(p => logHistory(editArtifactField(p, 'characters', ch.id, 'stAvatar', avatar, { summary: `Created in SillyTavern as ${avatar}` }), { actor: 'st', action: 'create-live', target: { type: 'characters', id: ch.id }, summary: `Created ${avatar} in SillyTavern` }), 'create in ST');
             const openingError=openingStorageError(card,stored);if(openingError)throw new Error(`Created ${avatar}. ${openingError}`);
             setLastNotes([`Created ${avatar}.`, ...(fid.length ? [`Differences after ST import: ${fid.slice(0, 8).map(f => `${f.kind} ${f.path}`).join('; ')}`] : ['Verified: SillyTavern stored the card data unchanged.'])]);
-            env.toast(`Created ${avatar} in SillyTavern`, 'ok');
-        } catch (e) { env.toast(`Create failed: ${e.message}`, 'error', 8000); } finally { setBusy(''); }
+            env.toast(`Created and linked ${avatar} in SillyTavern`, 'ok');
+        } catch (e) { env.toast(e.message, 'error', 8000); } finally { setBusy(''); }
     };
     return html`
         <div class="cs-next-step"><div><strong>Download a character card</strong><p>PNG works with SillyTavern and includes the portrait and character text. Choose CHARX to include extra assets and expressions.</p></div><div class="cs-row">
@@ -694,16 +704,21 @@ function PublishTab({ store, env, project, ch, d }) {
                 <td class="cs-small cs-muted">${k.hint}</td></tr>`)}</tbody></table>
         </${Section}>
         <${Section} title="SillyTavern">
-            ${linked ? html`<div class="cs-row">
+            ${linked ? html`<div class="cs-row cs-st-link">
                     <span>Linked to <strong>${linked}</strong>.</span>
                     <${Button} kind="primary" icon="upload" label="Review & apply to SillyTavern…" onClick=${prepareApply} disabled=${!!busy} />
                 </div>`
                 : html`<div class="cs-muted">Not linked to a SillyTavern character.</div>`}
-            <div class="cs-row"><${Button} icon="user-plus" label="Create as new SillyTavern character" onClick=${createInSt} disabled=${!!busy} /></div>
+            <div class="cs-row cs-st-link">
+                <${Button} icon="link" label=${linked ? 'Change linked character…' : 'Link to SillyTavern character…'} onClick=${() => setLinkOpen(true)} disabled=${!!busy} />
+                ${linked && html`<${Button} icon="link-slash" label="Unlink character" onClick=${unlink} disabled=${!!busy} />`}
+                <${Button} icon="user-plus" label="Create as new SillyTavern character" onClick=${createInSt} disabled=${!!busy} />
+            </div>
+            ${linkOpen && html`<${StCharacterPicker} store=${store} env=${env} project=${project} linkTo=${ch} onClose=${() => setLinkOpen(false)} />`}
             ${busy && html`<div class="cs-ai-status"><span class="cs-spin"><${Icon} name="spinner" /></span> Working…</div>`}
         </${Section}>
         ${lastNotes.length > 0 && html`<${Section} title="Result">${lastNotes.map(n => html`<div class="cs-small">• ${n}</div>`)}</${Section}>`}
-        ${review && html`<${Modal} title=${`Apply ${d.name} to SillyTavern (${linked})`} onClose=${() => setReview(null)} wide
+        ${review && review.linked === linked && html`<${Modal} title=${`Apply ${d.name} to SillyTavern (${linked})`} onClose=${() => setReview(null)} wide
             footer=${html`<${Button} label="Cancel" onClick=${() => setReview(null)} /><${Button} kind="primary" icon="upload" label=${`Apply ${review.diff.length} change(s)`} onClick=${apply} disabled=${!review.diff.length || busy === 'apply'} />`}>
             <div class="cs-muted cs-small">These fields differ between SillyTavern and the project. Applying overwrites SillyTavern's version; a backup of the current ST data is stored first.</div>
             ${review.diff.length ? html`<table class="cs-table"><thead><tr><th>Field</th><th>Change</th><th>SillyTavern now</th><th>Project</th></tr></thead><tbody>
