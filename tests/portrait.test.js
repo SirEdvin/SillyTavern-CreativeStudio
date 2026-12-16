@@ -29,6 +29,21 @@ function fixture() {
     return { project, character, store, source, env, fetched, saved, load };
 }
 
+test('changing or clearing a link never fills an empty portrait or revives an old request', async () => {
+    const f = fixture();
+    f.character.topLevelExtras = { avatar: 'old.png' };
+    const link = avatar => f.store.update(p => editArtifactField(p, 'characters', f.character.id, 'stAvatar', avatar));
+    const pending = f.load();
+    link('new.png');
+    assert.equal(await pending, null);
+    assert.equal(await f.load(), null);
+    link('');
+    assert.equal(await f.load(), null);
+    assert.deepEqual(f.fetched, []);
+    assert.equal(f.store.get().characters[0].avatarMediaId, '');
+    assert.deepEqual(f.store.get().media, []);
+});
+
 test('legacy imported Seraphina automatically gets her actual PNG, without changing card text', async () => {
     const f = fixture();
     f.character.topLevelExtras = { ...f.character.card.data, avatar: 'none' };

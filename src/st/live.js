@@ -70,10 +70,11 @@ export function fidelityReport(sentCard, stored) {
  * Deliberately apply a project card onto an existing ST character via merge-attributes.
  * Keys removed in the project are unset in ST. Returns a backup of the previous ST data.
  */
-export async function applyCardToSt(avatar, card, topLevelExtras = {}) {
+export async function applyCardToSt(avatar, card, topLevelExtras = {}, beforeWrite) {
     const ctx = stContext();
     await verifyOpeningImages(card);
     const before = await getStCharacter(avatar);
+    beforeWrite?.();
     const shaped = toSillyTavernShape(card, topLevelExtras);
     const payload = { avatar, ...pickV1(shaped), tags: shaped.data.tags ?? [], data: clone(shaped.data) };
     // Unset data keys that exist in ST but not in the project (except ST bookkeeping extension keys).

@@ -1,5 +1,6 @@
 // A bounded, immutable view of the live conversation; never select a character by name alone.
 import { hashString } from './bytes.js';
+import { linkedStAvatar } from './project.js';
 
 const bounded = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.trunc(Number(value)))) : fallback;
 const textOf = message => String(message.mes ?? '')
@@ -31,10 +32,12 @@ function dialogue(ctx, messages, maxChars) {
     return out.reverse();
 }
 
+const sceneAvatar = character => linkedStAvatar(character) ?? character.portraitSource?.avatar;
+
 export function captureScene(ctx, character, { messages = 12, maxChars = 18000 } = {}) {
     const identity = liveIdentity(ctx);
-    const linkedAvatar = (character.origin?.kind === 'st' && character.origin.avatar) || character.stAvatar || character.portraitSource?.avatar;
-    if (!linkedAvatar) throw new Error('Use the linked SillyTavern character: open it in Studio from the character panel first.');
+    const linkedAvatar = sceneAvatar(character);
+    if (!linkedAvatar) throw new Error('Link a SillyTavern character in Export & use before illustrating this chat.');
     if (linkedAvatar !== identity.avatar) throw new Error('Open a chat with the same character as this Pictures workspace; a different character is active.');
     const limits = { messages: bounded(messages, 12, 1, 40), maxChars: bounded(maxChars, 18000, 1000, 30000) };
     const selected = dialogue(ctx, limits.messages, limits.maxChars);
@@ -42,7 +45,10 @@ export function captureScene(ctx, character, { messages = 12, maxChars = 18000 }
     return { ...identity, characterId: character.id, messages: selected, limits, fingerprint: hashString(JSON.stringify(selected)) };
 }
 
-export function assertSceneCurrent(ctx, snapshot) {
+export function assertSceneCurrent(ctx, snapshot, character) {
+    if (character && sceneAvatar(character) !== snapshot.avatar) {
+        throw new Error('The character link changed. Start scene illustration again.');
+    }
     let current;
     try { current = liveIdentity(ctx); } catch { throw new Error('The active chat changed. Start scene illustration again.'); }
     if (current.avatar !== snapshot.avatar || current.chatId !== snapshot.chatId

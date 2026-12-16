@@ -230,6 +230,29 @@ export function newCharacter(name = 'New character', card = null, extras = {}) {
     };
 }
 
+// Missing means a legacy import; an empty string explicitly disconnects even that original card.
+export function linkedStAvatar(ch) {
+    return ch.stAvatar ?? (ch.origin?.kind === 'st' ? ch.origin.avatar : undefined);
+}
+
+export function assertStTarget(project, projectId, ch, avatar = linkedStAvatar(ch)) {
+    const current = findArtifact(project, 'characters', ch.id);
+    if (project.id !== projectId || !current || linkedStAvatar(current) !== linkedStAvatar(ch)) {
+        throw new Error('The project or character link changed. Check the link in Export & use before continuing.');
+    }
+    if (avatar && project.characters.some(c => c.id !== ch.id && linkedStAvatar(c) === avatar)) {
+        throw new Error(`${avatar} is already linked to another character in this project. Unlink one draft in Export & use first.`);
+    }
+    return current;
+}
+
+export function setStAvatar(project, projectId, ch, avatar) {
+    assertStTarget(project, projectId, ch, avatar);
+    return editArtifactField(project, 'characters', ch.id, 'stAvatar', avatar, {
+        summary: avatar ? `Linked to ${avatar}` : `Unlinked from ${linkedStAvatar(ch)}`,
+    });
+}
+
 /** Update a field of an artifact by path with provenance. */
 export function editArtifactField(project, type, id, path, value, meta = {}) {
     const art = findArtifact(project, type, id);

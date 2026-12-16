@@ -25,6 +25,21 @@ function fakeServer({ failUploads = false } = {}) {
     return { files, transport };
 }
 
+test('the project index follows the chosen ST card, including explicit unlink after reload', async () => {
+    const storage = createStorage(fakeServer().transport);
+    const p = createProject('Imported');
+    const origin = { kind: 'st', avatar: 'Mara.png' };
+    p.characters = [newCharacter('Mara', null, { origin })];
+    for (const avatar of [undefined, 'Mara1.png', '']) {
+        p.characters[0].stAvatar = avatar;
+        await storage.saveProject(p);
+        assert.deepEqual((await storage.listProjects())[0].stAvatars, [avatar ?? origin.avatar].filter(Boolean));
+        const [loaded] = (await storage.loadProject(p.id)).characters;
+        assert.deepEqual(loaded.origin, origin);
+        assert.equal(loaded.stAvatar, avatar);
+    }
+});
+
 test('save/load/list; snapshots survive later saves', async () => {
     const { transport } = fakeServer();
     const s = createStorage(transport);

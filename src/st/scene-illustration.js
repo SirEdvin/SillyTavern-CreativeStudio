@@ -2,7 +2,7 @@
 import { captureScene, assertSceneCurrent } from '../core/scene.js';
 import { SCENE_POV_RULE } from '../core/scene-composition.js';
 import { pictureTarget } from '../core/pictures.js';
-import { findArtifact } from '../core/project.js';
+import { findArtifact, assertStTarget } from '../core/project.js';
 import { contentOf } from '../core/content.js';
 import { buildTask, getTask } from '../ai/tasks.js';
 import { runStructured } from '../ai/gateway.js';
@@ -17,6 +17,7 @@ export async function illustrateScene({ store, env, projectId, characterId, ctx,
     const startedContext = context();
     const project = store.get();
     const character = pictureTarget(project, projectId, characterId);
+    assertStTarget(project, projectId, character);
     const reference = findArtifact(project, 'media', character.avatarMediaId);
     if (!reference || reference.kind !== 'image') throw new Error('Choose or load this character’s original portrait before illustrating.');
     if (typeof generate !== 'function') throw new Error('Configure a reference-image editing backend first.');
@@ -27,7 +28,7 @@ export async function illustrateScene({ store, env, projectId, characterId, ctx,
         guard();
         const current = pictureTarget(store.get(), projectId, characterId);
         if (current.avatarMediaId !== portraitId) throw new Error('The reference portrait changed. Start scene illustration again.');
-        assertSceneCurrent(context(), snapshot);
+        assertSceneCurrent(context(), snapshot, current);
     };
     check();
     onStatus('Loading the original character portrait…');

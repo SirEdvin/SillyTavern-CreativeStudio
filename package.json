@@ -1,6 +1,6 @@
 {
   "name": "st-creative-studio",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Creative Studio: an AI-assisted workbench for building complete SillyTavern roleplay projects.",
   "type": "module",
   "private": true,
