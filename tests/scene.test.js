@@ -59,8 +59,10 @@ test('scene prompts require first-person user POV even with legacy prompt overri
         const prompt=buildTask('media.scene',{card:character.card,messages:captureScene(ctx,character).messages,guidance:'Show both participants from behind the user.'},{overrides});
         assert.match(prompt.system,/first-person user POV/i);
         assert.match(prompt.system,/character.*(?:visible|in frame)/i);
-        assert.match(prompt.system,/user.*(?:entirely off-screen|not visible)/i);
-        assert.match(prompt.system,/hands.*reflections.*shadows/i);
+        assert.match(prompt.system,/prefer to keep the user's body out of frame/i);
+        assert.match(prompt.system,/hands or arms may appear/i);
+        assert.match(prompt.system,/never show the user's face, even in reflections/i);
+        assert.doesNotMatch(prompt.system,/entirely off-screen|without depicting any part/i);
         assert.match(prompt.system,/overrides conflicting/i);
     }
 });

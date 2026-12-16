@@ -98,6 +98,7 @@ window.runSceneTests=async()=>{
     button('Illustrate current scene').click();await waitFor(()=>document.querySelector('.cs-scene-result img')?.naturalWidth>0);
     const request=calls.find(x=>x.type==='image');assert(request,'image API called');assert(calls.filter(x=>x.type==='llm').length===1,'one LLM call');
     assert(/first-person user POV/i.test(request.body.prompt),'image request has fixed user POV');
+    assert(/never show the user's face/i.test(request.body.prompt)&&/hands or arms may appear/i.test(request.body.prompt),'preview permits contact but hides the user face');
     assert(/first-person user POV/i.test(JSON.stringify(calls.find(x=>x.type==='llm').args.prompt)),'LLM receives fixed user POV');
     assert(request.body.input_references.length===1,'portrait attached');assert(request.body.prompt.includes('black coat'),'scene changes included');
     assert(!request.headers['X-CSRF-Token'],'local CSRF not leaked');

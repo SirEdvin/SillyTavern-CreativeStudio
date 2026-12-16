@@ -8,6 +8,9 @@ function fixture(){const p=createProject('Draft'),c=newCharacter('Mara');c.card.
  return {p,c,store,env,ctx,calls,bytes,run:opts=>illustrateOpening({store,env,ctx,projectId:p.id,characterId:c.id,key:'first',runLlm:async(_ctx,args)=>{calls.push(['llm',args]);return {value:{scene:'At the library door.',instruction:'Use the original portrait; show Mara opening the door.'},meta:{model:'fixture'}}},generate:async args=>{calls.push(['image',args]);await args.beforeSubmit();return {bytes,model:'fixture-image'}},...opts})}}
 test('no-chat opening generation saves the selected slot, exact submitted user-POV prompt and keeps avatar/text unchanged',async()=>{
  const f=fixture(),out=await f.run();const e=openingEntries(f.store.get().characters[0].card).first;
+ for(const prompt of [f.calls[0][1].system,e.instruction]){
+  assert.match(prompt,/user entirely off-screen/i);assert.doesNotMatch(prompt,/hands or arms may appear/i);
+ }
  assert.equal(e.mediaId,out.media.id);assert.equal(e.sourceText,f.c.card.data.first_mes);assert.equal(e.instruction,f.calls.find(x=>x[0]==='image')[1].instruction);assert.match(e.instruction,/first-person user POV/);assert.match(f.calls[0][1].user,/library door/);assert.match(f.calls[0][1].system,/selected opening/i);assert.equal(f.store.get().characters[0].avatarMediaId,'portrait');assert.equal(f.store.get().characters[0].card.data.first_mes,f.c.card.data.first_mes);
  f.store.undo();assert.equal(openingEntries(f.store.get().characters[0].card).first,undefined);
 });

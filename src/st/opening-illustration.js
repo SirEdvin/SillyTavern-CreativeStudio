@@ -2,7 +2,7 @@
 import {uid,stableStringify} from '../core/bytes.js';
 import {pictureTarget} from '../core/pictures.js';
 import {openingSlots,openingEntries,setOpeningEntry,normalizeOpeningCard} from '../core/opening-illustrations.js';
-import {SCENE_POV_RULE} from '../core/scene-composition.js';
+import {OPENING_POV_RULE} from '../core/scene-composition.js';
 import {contentOf,imageRating} from '../core/content.js';
 import {buildTask,getTask} from '../ai/tasks.js';
 import {runStructured} from '../ai/gateway.js';
@@ -34,7 +34,7 @@ export async function illustrateOpening({store,env,projectId,characterId,key,ctx
         if(!reference?.length)throw new Error('The reference portrait could not be read.');
         // Do not send other openings, extension metadata, assets or unlimited card fields as scene context.
         const d=character.card.data,card={data:{name:String(d.name??'').slice(0,120),description:String(d.description??'').slice(0,6000),personality:String(d.personality??'').slice(0,2000),scenario:String(d.scenario??'').slice(0,3000)}};
-        const prompt=buildTask('media.scene',{card,messages:[{role:'assistant',name:card.data.name,text:slot.text.slice(0,12000)}]},
+        const prompt=buildTask('media.scene',{card,opening:true,messages:[{role:'assistant',name:card.data.name,text:slot.text.slice(0,12000)}]},
             {overrides:promptOverrides(ctx),content:contentOf(project)});
         prompt.system+='\nIllustrate only the selected opening supplied below. This is a character editor, not a live chat. The selected opening takes precedence over the card’s general scenario for the visible moment. Other greetings are not scene context.';
         const task=getTask('media.scene');onStatus(`Reading ${slot.label.toLowerCase()} and writing image instructions…`);
@@ -43,7 +43,7 @@ export async function illustrateOpening({store,env,projectId,characterId,key,ctx
         const scene=typeof result?.value?.scene==='string'?result.value.scene.trim():'';
         const raw=typeof result?.value?.instruction==='string'?result.value.instruction.trim():'';
         if(!scene||scene.length>3000||!raw||raw.length>8000)throw new Error('The LLM did not return valid scene instructions. No image request was sent.');
-        const instruction=`${raw}\n\nContent rating: ${imageRating(contentOf(project))}.\n\n${SCENE_POV_RULE}`;
+        const instruction=`${raw}\n\nContent rating: ${imageRating(contentOf(project))}.\n\n${OPENING_POV_RULE}`;
         onStatus('Generating the opening illustration with NanoGPT…');
         const image=await generate({reference,instruction,signal,beforeSubmit:check});check();
         if(!image?.bytes?.length)throw new Error('The image provider returned no image.');
