@@ -9,9 +9,10 @@ window.sceneHarness.ctx.accountStorage={getItem:()=>null,setItem(){throw new Err
 const assert=(ok,message)=>{if(!ok)throw new Error(message)};
 const waitFor=async check=>{const until=Date.now()+15000;while(Date.now()<until){if(check())return;await new Promise(r=>setTimeout(r,25))}throw new Error('Timed out waiting for headless chat action')};
 window.runMoreMenuTests=async({scenario='existing'}={})=>{
-    const h=window.sceneHarness,{ctx,calls,stFiles,realFetch,original,project,character}=h;
+    const h=window.sceneHarness,{ctx,calls,stFiles,realFetch,original,project}=h;
     render(null,document.querySelector('#root'));
-    const initial=structuredClone(project);initial.media[0].url='/user/files/original.png';
+    const returning=scenario==='return';
+    const initial=structuredClone(returning?h.store.get():project);initial.media[0].url='/user/files/original.png';
     await realFetch('/user/files/original.png',{method:'POST',body:original});stFiles.set('/user/files/original.png',original);
     const home=structuredClone(initial),encode=value=>new TextEncoder().encode(JSON.stringify(value));
     if(scenario==='elsewhere')home.id='existing-character-project';
@@ -20,7 +21,8 @@ window.runMoreMenuTests=async({scenario='existing'}={})=>{
     if(scenario==='elsewhere'){entries.push({id:home.id,name:home.name,stAvatars:['mara.png']});stFiles.set('/user/files/cstudio-p-'+home.id+'.json',encode(home));}
     stFiles.set('/user/files/cstudio-index.json',encode({lastOpen:initial.id,projects:entries}));
     stFiles.set('/user/files/cstudio-p-'+initial.id+'.json',encode(initial));
-    ctx.chat.push({is_user:true,name:'You',mes:'I offer her my umbrella.'});
+    if(!returning)ctx.chat.push({is_user:true,name:'You',mes:'I offer her my umbrella.'});
+    const target=returning?ctx.chat.length-1:1;
     if(scenario==='already-image')ctx.chat[1].extra={media:[{type:'image',url:'/user/files/original.png'}]};
     h.setSavedChat(ctx.chat);h.setMode(scenario==='provider-error'?'provider-error':scenario==='save-error'?'save-error':'success');
     if(scenario==='bookkeeping'){ctx.chatMetadata={integrity:'added-locally-by-native-getChat'};ctx.chat[1].extra={token_count:123};}
@@ -34,28 +36,32 @@ window.runMoreMenuTests=async({scenario='existing'}={})=>{
     };
     await import('/index.js');
     const item=document.querySelector('#cs-option-illustrate-scene');assert(item?.previousElementSibling.id==='option_continue','native placement after Continue');
+    const start=calls.length;
+    const count=type=>calls.slice(start).filter(c=>c.type===type).length;
     document.querySelector('#options_button').click();item.click();item.click();
-    if(scenario==='already-image'){
-        assert(item.getAttribute('aria-disabled')==='true','existing image disables action');assert(!calls.some(c=>c.type==='llm'||c.type==='image'),'existing image blocks before LLM/image calls');
+    if(scenario==='dismiss'){
+        await waitFor(()=>calls.some(c=>c.type==='shortcut-error'&&/cancel/i.test(c.message))&&!item.hasAttribute('aria-busy'));
+    }else if(scenario==='already-image'){
+        assert(item.getAttribute('aria-disabled')==='true','existing image disables action');assert(!calls.some(c=>['llm','update','image'].includes(c.type)),'existing image blocks before LLM/image calls');
     }else if(['missing-key','provider-error'].includes(scenario)){
         await waitFor(()=>calls.some(c=>c.type==='shortcut-error')&&!item.hasAttribute('aria-busy'));
         assert(!ctx.chat[1].extra?.media?.length,'failure never attaches a placeholder');
         assert(calls.filter(c=>c.type==='image').length===(scenario==='provider-error'?1:0),'no paid retry/fallback');
     }else{
-        await waitFor(()=>document.querySelector('#fixture-message-1 img')?.naturalWidth>0&&!item.hasAttribute('aria-busy'));
-        assert(calls.filter(c=>c.type==='image').length===1,'exactly one paid job despite double click');
-        assert(calls.filter(c=>c.type==='llm').length===1,'exactly one scene LLM call');
-        const imagePrompt=calls.find(c=>c.type==='image').body.prompt;
+        await waitFor(()=>document.querySelector(`#fixture-message-${target} img`)?.naturalWidth>0&&!item.hasAttribute('aria-busy'));
+        assert(count('image')===1,'exactly one paid job despite double click');
+        assert(count('llm')===1&&count('update')===1,'one update and one direction call');
+        const imagePrompt=calls.slice(start).find(c=>c.type==='image').body.prompt;
         assert(/first-person user POV/i.test(imagePrompt)&&/never show the user's face/i.test(imagePrompt),'chat keeps the user face hidden');
         assert(/hands or arms may appear/i.test(imagePrompt)&&!/entirely off-screen/i.test(imagePrompt),'natural contact is allowed');
-        assert(/first-person user POV/i.test(JSON.stringify(calls.find(c=>c.type==='llm').args.prompt)),'scene LLM receives required POV');
-        assert(!ctx.chat[2].extra,'image not attached to later user message');assert(ctx.chat.length===3,'no new chat message');
+        assert(/first-person user POV/i.test(JSON.stringify(calls.slice(start).find(c=>c.type==='llm').args.prompt)),'scene LLM receives required POV');
+        assert(!ctx.chat[2].extra,'image not attached to later user message');assert(ctx.chat.length===(returning?5:3),'no new chat message');
         assert(item.getAttribute('aria-disabled')==='true','action disabled after embed');
         item.click();item.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
-        assert(calls.filter(c=>c.type==='image').length===1&&calls.filter(c=>c.type==='llm').length===1,'image blocks both click and keyboard retries');
+        assert(count('image')===1&&count('llm')===1&&count('update')===1,'image blocks both click and keyboard retries');
         if(scenario==='save-error')assert(calls.some(c=>c.type==='shortcut-error'&&/persist|verif|sav/i.test(c.message)),'swallowed save error is reported');
         else{
-            assert(h.getSavedChat()[1].extra.media[0].url===ctx.chat[1].extra.media[0].url,'exact target attachment read back from saved chat');
+            assert(h.getSavedChat()[target].extra.media[0].url===ctx.chat[target].extra.media[0].url,'exact target attachment read back from saved chat');
             assert(calls.some(c=>c.type==='shortcut-success'),'success only after persisted readback');
         }
         const index=JSON.parse(new TextDecoder().decode(stFiles.get('/user/files/cstudio-index.json')));
@@ -64,7 +70,7 @@ window.runMoreMenuTests=async({scenario='existing'}={})=>{
         const savedProject=JSON.parse(new TextDecoder().decode(stFiles.get('/user/files/cstudio-p-'+owned[0].id+'.json')));
         assert(savedProject.characters.length===1,'no duplicate characters');
         assert(calls.filter(c=>c.type==='character-export').length===(scenario==='absent'?1:0),'import only if absent');
-        if(scenario!=='absent')assert(savedProject.characters[0].id===character.id,'reuse existing character ID');
+        if(scenario!=='absent')assert(savedProject.characters[0].id===home.characters[0].id,'reuse existing character ID');
         const {getStudioRuntime}=await import('/src/st/studio-runtime.js');const runtime=await getStudioRuntime();assert(runtime.store.get().id===initial.id,'visible store never switched to a background project');
     }
     assert(!document.querySelector('#cs-root'),'Studio root was never created');assert(!document.body.classList.contains('cs-studio-open'),'Studio never opened');

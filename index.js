@@ -48,7 +48,10 @@ function addSceneShortcut() {
     }, onRun: async () => {
         const target = captureChatTarget(); // Bind message/chat/swipe before lazy loading.
         const { illustrateChatMessage } = await import('./src/st/chat-scene.js');
-        const result = await illustrateChatMessage({ target });
+        const result = await illustrateChatMessage({ target, onStatus(text, kind) {
+            if (kind === 'warning') globalThis.toastr?.warning?.(text, 'Creative Studio');
+            if (kind === 'progress') globalThis.toastr?.info?.(text, 'Creative Studio', { timeOut: 2500 });
+        } });
         globalThis.toastr?.success?.('Scene image attached to the latest character message.', 'Creative Studio');
         return result;
     } });

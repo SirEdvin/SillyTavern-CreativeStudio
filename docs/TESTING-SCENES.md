@@ -19,7 +19,7 @@ No install or build is needed:
 npm run test:browser:serve
 ```
 
-Open `http://127.0.0.1:8769/tests/browser/scene.html`, then run in the browser console:
+Open `http://127.0.0.1:8769/tests/browser/scene.html` in a fresh, isolated browser context with off-origin traffic blocked, then run in the browser console:
 
 ```js
 await window.runSceneTests()
@@ -27,7 +27,7 @@ await window.runSceneTests()
 
 The harness mounts the **actual Preact Pictures component**, structured LLM gateway, NanoGPT adapter, canvas reference encoder and gallery persistence path. Only SillyTavern context/storage and external service responses are test fixtures. It verifies:
 
-- One click calls the text model, includes the portrait in `input_references`, and displays the saved output.
+- One click calls the text model once for physical facts and once for direction, includes the portrait in `input_references`, and displays the saved output.
 - Re-encoding strips embedded character-card metadata.
 - The original avatar is unchanged and no API key is persisted in settings or the project.
 - Provider failure has no text-to-image fallback or saved success.
@@ -36,9 +36,15 @@ The harness mounts the **actual Preact Pictures component**, structured LLM gate
 
 The displayed reference/output are visibly labeled synthetic test images. They are **not** evidence of NanoGPT image quality. No credentials or external image requests are used by the harness. Bind the test server only to localhost; stop it when finished. `PORT` overrides the default port.
 
+## Scene continuity across a reload
+
+With the fixture server still running, open a fresh isolated harness. Run `await window.runContinuityTests('more')`, reload the page in the **same tab**, then run `await window.runContinuityTests('pictures')`. The fixture restores only its synthetic host chat and project. The first request covers the trailing user action but attaches to the preceding character. Pictures analyzes one appended turn, redraws without another update, then More processes only the new character reply. Check one update, one direction and one image before reload; two updates, three directions and three images afterward. Both attachments, the gallery and original avatar must survive.
+
+In another clean context run `await window.runConsentTests()`. A one-window baseline runs without confirmation; ordinary events and dismissing both catch-up dialogs add no model requests. Report counts and PASS results only, never raw model inputs. Stop the local server after testing.
+
 ## Headless More-menu browser scenarios
 
-Reload the same harness before each call:
+Use a fresh browser context for each scenario (except explicit reload steps below):
 
 ```js
 await window.runMoreMenuTests({scenario: 'existing'})

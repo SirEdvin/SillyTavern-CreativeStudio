@@ -226,7 +226,10 @@ export function CharacterPictures({ store, env, project, ch }) {
             if (shortcut) assertSceneCurrent(stContext(), shortcut.snapshot);
             const selectedSettings = { ...imageSettings() };
             const generated = await illustrateScene({ store, env, projectId: project.id, characterId: ch.id,
-                signal: controller.signal, onStatus: setSceneStatus, messages: selectedSettings.sceneMessages,
+                signal: controller.signal, onStatus: (text, kind) => {
+                    setSceneStatus(text);
+                    if (kind === 'warning') env.toast(text, '', 8000);
+                }, messages: selectedSettings.sceneMessages,
                 guidance: sceneGuidance, generate: args => generateNanoImage({ ...args, settings: selectedSettings }),
             });
             setSceneResult(generated);
@@ -344,7 +347,7 @@ export function CharacterPictures({ store, env, project, ch }) {
             <div class="cs-row"><h3>Illustrate current scene</h3><span class="cs-spacer"></span>
                 <${Button} small icon="plug" label="Image settings" onClick=${() => setSetupOpen(true)} disabled=${!!busy} />
             </div>
-            <p class="cs-muted cs-small">One click: original portrait + recent chat → LLM scene direction → NanoGPT reference edit. Clothing, surroundings, position and framing can follow the story. The avatar stays unchanged; the result is saved in this character’s gallery.</p>
+            <p class="cs-muted cs-small">Pictures and chat More remember poses, clothing and contact for this chat. Framing changes only this image. Pictures saves to the gallery without changing your chat or avatar.</p>
             <details><summary>Optional visual direction</summary>
                 <${TextArea} label="Scene illustration guidance" value=${sceneGuidance} rows=${2} onChange=${setSceneGuidance} hint="Optional framing or style guidance. Leave empty to follow the conversation." />
             </details>
@@ -352,7 +355,7 @@ export function CharacterPictures({ store, env, project, ch }) {
                 <${Button} kind="primary" icon="image" label=${busy === 'scene' ? 'Illustrating current scene…' : 'Illustrate current scene'} onClick=${() => paintScene()} disabled=${!!busy || ai.busy || portraitLoading || !avatarPic || !nano || !editReady || !!sceneProblem} />
                 ${busy === 'scene' && html`<${Button} icon="stop" label="Cancel scene illustration" onClick=${() => sceneStop.current?.abort()} />`}
             </div>
-            ${!nano ? html`<p class="cs-muted cs-small">Select NanoGPT in Image settings to enable this workflow.</p>` : !ready ? html`<p class="cs-warn-text cs-small">Configure your NanoGPT key and an image-editing model in Image settings.</p>` : sceneProblem ? html`<p class="cs-warn-text cs-small">${sceneProblem}</p>` : html`<p class="cs-muted cs-small">Uses up to ${settings.sceneMessages} recent visible messages. Clicking sends context to your creation LLM and makes one paid image request.</p>`}
+            ${!nano ? html`<p class="cs-muted cs-small">Select NanoGPT in Image settings to enable this workflow.</p>` : !ready ? html`<p class="cs-warn-text cs-small">Configure your NanoGPT key and an image-editing model in Image settings.</p>` : sceneProblem ? html`<p class="cs-warn-text cs-small">${sceneProblem}</p>` : html`<p class="cs-muted cs-small">Starts with up to ${settings.sceneMessages} recent visible messages, then reads only new text in batches of up to ${settings.sceneMessages}. Text limits also apply. Each update and image direction uses your creation model and may cost extra. We ask before multiple batches. At most one paid NanoGPT image per click.</p>`}
             ${sceneStatus && html`<p role="status" aria-live="polite" class="cs-small cs-muted">${sceneStatus}</p>`}
             ${sceneResult && html`<figure class="cs-scene-result"><img src=${sceneResult.media.url} alt=${sceneResult.scene} />
                 <figcaption>${sceneResult.scene}</figcaption>

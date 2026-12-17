@@ -20,7 +20,7 @@ export function addSceneMenuItem({ onRun, getProblem = () => '', onError = error
         try { problem = getProblem(); } catch (error) { problem = error.message; }
         item.setAttribute('aria-disabled', String(busy || !!problem));
         item.style.opacity = problem ? '0.5' : '';
-        item.title = problem || 'Generate a scene image in the background and attach it to the latest character reply (paid)';
+        item.title = problem || 'Update scene facts if needed, write direction and attach one image to the latest character reply. Text and image charges may apply.';
         return problem;
     };
     const activate = async event => {

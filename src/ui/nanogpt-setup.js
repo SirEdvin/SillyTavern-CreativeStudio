@@ -52,7 +52,7 @@ export function NanoImageSetup({ s, set }) {
         catch (error) { setError(error.message); }
     };
     return html`<div class="cs-stack cs-nanogpt-setup">
-        <p class="cs-muted cs-small">NanoGPT creates the first portrait from text; pictures with a selected reference use image editing instead. Scene illustration always requires the original portrait and sends recent chat to your creation LLM. Requested picture generations and selected creation-pipeline image steps consume image credits or subscription quota. Loading settings/models does not generate images.</p>
+        <p class="cs-muted cs-small">NanoGPT creates the first portrait from text; pictures with a selected reference use image editing instead. Scene illustration always requires the original portrait and uses your creation model for scene updates and image direction. Text usage is separate from the paid image request. Requested picture generations and selected creation-pipeline image steps consume image credits or subscription quota. Loading settings/models does not generate images.</p>
         <label class="cs-field"><span>NanoGPT API key</span>
             <input type="password" class="text_pole cs-input" aria-label="NanoGPT API key" autocomplete="off" value=${key} onInput=${e => setKey(e.currentTarget.value)} placeholder=${keyReady ? 'A key is ready; save a new key to replace it' : 'Saved in this browser, not in projects or exports'} />
         </label>
@@ -82,8 +82,8 @@ export function NanoImageSetup({ s, set }) {
             <option value="auto">Auto (supported model default)</option>
             ${nanoResolutions(metadata).map(value => html`<option value=${value}>${value}</option>`)}
         </select></label>
-        <label class="cs-field"><span>Recent chat messages for scene analysis</span><input type="number" class="text_pole cs-input" aria-label="Scene context messages" min="1" max="40" value=${s.sceneMessages} onChange=${e => set({ sceneMessages: Math.max(1, Math.min(40, Number(e.currentTarget.value) || 12)) })} /></label>
-        <p class="cs-muted cs-small">Open the same character’s chat, then use Pictures → Illustrate current scene. The original portrait anchors identity and style; clothes, surroundings, pose and framing follow the conversation. This is not an expression-pack generator; expression packs still need ComfyUI.</p>
+        <label class="cs-field"><span>Scene messages: initial context and batch size</span><input type="number" class="text_pole cs-input" aria-label="Scene context messages" min="1" max="40" value=${s.sceneMessages} onChange=${e => set({ sceneMessages: Math.max(1, Math.min(40, Number(e.currentTarget.value) || 12)) })} /></label>
+        <p class="cs-muted cs-small">Pictures and More start with recent visible messages, then read new messages only. This limit applies per batch; long text can split a batch. You’ll be asked before multiple updates. Unchanged scenes skip the update. The original portrait anchors identity and style; clothes, surroundings, pose and framing follow the conversation. This is not an expression-pack generator; expression packs still need ComfyUI.</p>
         ${status && html`<p role="status" class="cs-small cs-ok-text">${status}</p>`}
         ${error && html`<p role="alert" class=${cx('cs-small', 'cs-err-text')}>${error}</p>`}
     </div>`;
