@@ -6,8 +6,10 @@ import {openingEntries} from '../src/core/opening-illustrations.js';
 import {createStore} from '../src/core/store.js';
 function fixture(){const p=createProject('Draft'),c=newCharacter('Mara');c.card.data.first_mes='Mara opens the library door.';c.card.data.alternate_greetings=['Mara waits at the station.'];c.avatarMediaId='portrait';p.characters=[c];p.media=[{id:'portrait',kind:'image',url:'/user/files/portrait.png'}];const store=createStore(p),calls=[],bytes=new Uint8Array([137,80,78,71,13,10,26,10]);const env={storage:{loadMediaBytes:async()=>bytes,saveMedia:async()=>'/user/files/illustration.png'}};const ctx={extensionSettings:{}};
  return {p,c,store,env,ctx,calls,bytes,run:opts=>illustrateOpening({store,env,ctx,projectId:p.id,characterId:c.id,key:'first',runLlm:async(_ctx,args)=>{calls.push(['llm',args]);return {value:{scene:'At the library door.',instruction:'Use the original portrait; show Mara opening the door.'},meta:{model:'fixture'}}},generate:async args=>{calls.push(['image',args]);await args.beforeSubmit();return {bytes,model:'fixture-image'}},...opts})}}
-test('no-chat opening generation saves the selected slot, exact submitted user-POV prompt and keeps avatar/text unchanged',async()=>{
+test('no-chat opening generation saves the selected slot, exact submitted user-POV prompt and keeps avatar/text unchanged',async t=>{
+ const fetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('unexpected lookup'); });
  const f=fixture(),out=await f.run();const e=openingEntries(f.store.get().characters[0].card).first;
+ assert.equal(fetch.mock.callCount(),0);assert.doesNotMatch(f.calls[0][1].user,/Physical state|station/);
  for(const prompt of [f.calls[0][1].system,e.instruction]){
   assert.match(prompt,/user entirely off-screen/i);assert.doesNotMatch(prompt,/hands or arms may appear/i);
  }

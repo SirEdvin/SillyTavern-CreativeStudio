@@ -18,16 +18,63 @@ function liveIdentity(ctx) {
     return { avatar, chatId: String(chatId) };
 }
 
+function turn(message) {
+    if (!message || !visible(message)) return null;
+    const text = textOf(message);
+    return text ? { role: message.is_user ? 'user' : 'assistant', name: String(message.name ?? '').slice(0, 120), text, swipe: message.swipe_id ?? 0 } : null;
+}
+
+// Only illustration requests need the full prefix; Pictures also calls captureScene during render.
+export function sceneTurns(ctx) {
+    return ctx.chat.map(turn).filter(Boolean);
+}
+
+async function digestTurns(turns) {
+    try {
+        const bytes = new TextEncoder().encode(JSON.stringify(turns));
+        const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+        return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    } catch { return null; }
+}
+
+export async function sceneEvidence(turns, snapshot, saved) {
+    const count = turns.length;
+    const digest = await digestTurns(turns);
+    const reused = !!digest && !!saved && saved.count <= count && saved.digest ===
+        (saved.count === count ? digest : await digestTurns(turns.slice(0, saved.count)));
+    return { count, digest, reused, messages: reused ? turns.slice(saved.count) : snapshot.messages };
+}
+
+export function sceneBatches(messages, limits) {
+    const batches = [];
+    let batch, remaining = 0;
+    for (const [index, message] of messages.entries()) {
+        for (let offset = 0; offset < message.text.length;) {
+            let end = Math.min(message.text.length, offset + Math.min(limits.maxChars, 6000));
+            if (end < message.text.length && /[\uD800-\uDBFF]/.test(message.text[end - 1])) end--;
+            const text = message.text.slice(offset, end);
+            if (!batch || offset || remaining < text.length || batch.length >= limits.messages) {
+                batch = [];
+                batches.push(batch);
+                remaining = limits.maxChars;
+            }
+            batch.push({ ...message, turn: index, offset, text });
+            remaining -= text.length;
+            offset = end;
+        }
+    }
+    return batches;
+}
+
 function dialogue(ctx, messages, maxChars) {
     const out = [];
     let remaining = maxChars;
     for (let i = (ctx.chat?.length ?? 0) - 1; i >= 0 && out.length < messages && remaining > 0; i--) {
-        const message = ctx.chat[i];
-        if (!message || !visible(message)) continue;
-        const text = textOf(message).slice(-Math.min(remaining, 6000));
-        if (!text) continue;
-        out.push({ role: message.is_user ? 'user' : 'assistant', name: String(message.name ?? '').slice(0, 120), text });
-        remaining -= text.length;
+        const message = turn(ctx.chat[i]);
+        if (!message) continue;
+        message.text = message.text.slice(-Math.min(remaining, 6000));
+        out.push(message);
+        remaining -= message.text.length;
     }
     return out.reverse();
 }

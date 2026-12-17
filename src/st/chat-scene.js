@@ -59,7 +59,7 @@ export async function illustrateChatMessage({target=captureChatTarget(),runtime,
         await persist();guard();
         const result=await illustrateScene({store,env,projectId,characterId,signal:controller.signal,guard,onStatus,
             messages:settings.sceneMessages,runLlm,
-            generate:args=>generate({...args,settings,beforeSubmit:async()=>{args.beforeSubmit();await serverGuard();args.beforeSubmit()}}),
+            generate:args=>generate({...args,settings,beforeSubmit:async()=>{guard();await serverGuard();await args.beforeSubmit()}}),
         });
         // Preserve the paid output in its gallery even if attaching/saving the chat subsequently fails.
         await persist();
