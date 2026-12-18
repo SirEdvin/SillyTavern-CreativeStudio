@@ -105,7 +105,7 @@ export async function illustrateScene({ store, env, projectId, characterId, ctx,
         check();
         const { schema, schemaName, maxTokens, strict } = getTask(id);
         const result = await runLlm(startedContext, { ...buildTask(id, args, options), schema, schemaName, maxTokens, strict,
-            profileId: project.settings?.creationProfileId ?? '', signal, onStatus: status });
+            disableReasoning: true, profileId: project.settings?.creationProfileId ?? '', signal, onStatus: status });
         check();
         return result;
     };

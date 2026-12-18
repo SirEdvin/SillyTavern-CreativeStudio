@@ -226,6 +226,34 @@ test('legacy direction and prior output cannot rewrite posture or invent contact
     assert.equal(payloads.length, 2);
 });
 
+test('live scene requests disable reasoning locally on both main and profile Chat Completion', async () => {
+    for (const [profileId, show_thoughts] of [['', true], ['', false], ['writer', false]]) {
+        const f = fixture(), requests = [];
+        f.store.update(p => ({ ...p, settings: { ...p.settings, creationProfileId: profileId } }));
+        const settings = Object.freeze({ chat_completion_source: 'deepseek', show_thoughts });
+        const answer = ({ include_reasoning, json_schema }, max) => {
+            requests.push([json_schema.name, include_reasoning, max]);
+            return JSON.stringify(json_schema.name === 'scene_update'
+                ? { reset: false, changes: [] } : { scene: 'Platform', instruction: 'Show her black coat.' });
+        };
+        Object.assign(f.ctx, {
+            mainApi: 'openai', chatCompletionSettings: settings, getChatCompletionModel: () => 'deepseek-flash',
+            generateRaw: args => answer({ json_schema: args.jsonSchema, include_reasoning: settings.show_thoughts }, args.responseLength),
+            ChatCompletionService: {
+                presetToGeneratePayload: (_, __, overrides) => ({ chat_completion_source: 'deepseek', include_reasoning: true, ...overrides }),
+                sendRequest: payload => answer(payload, payload.max_tokens),
+            },
+            ConnectionManagerRequestService: {
+                getProfile: () => ({ mode: 'cc', api: 'deepseek' }),
+                sendRequest: (id, msgs, max, custom, override) => answer({ include_reasoning: true, ...override }, max),
+            },
+        });
+        await f.run({ runLlm: undefined });
+        assert.deepEqual(requests, [['scene_update', false, 2400], ['scene_illustration', false, 1600]]);
+        assert.equal(f.ctx.chatCompletionSettings, settings);
+    }
+});
+
 test('one action loads the original portrait, runs the LLM, edits with its instructions and saves a scene, not an avatar', async () => {
     const f = fixture();
     const result = await f.run();

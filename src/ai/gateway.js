@@ -5,7 +5,7 @@
 //     Uses the profile's API/model/preset without switching the user's active connection. Cancellable.
 //     Chat Completion: json_schema is passed (native enforcement where the source supports it).
 //     Text Completion: no ST-level schema support; we rely on prompted JSON (+ optional backend hints).
-//  2. Main API with images → ChatCompletionService (generateRaw flattens multipart content).
+//  2. Main Chat Completion with images or a reasoning override → ChatCompletionService.
 //  3. Main API text → generateRaw({prompt: messages, jsonSchema (CC only, returnInvalid:true), responseLength}).
 //     Not cancellable in ST; a cancelled call is detached and its result discarded.
 // We always request raw text and parse it ourselves because ST replaces unparsable JSON with "{}".
@@ -155,6 +155,7 @@ export async function runChat(ctx, { messages, profileId = '', maxTokens = 400, 
  * @param {AbortSignal} [req.signal]
  * @param {(s: string) => void} [req.onStatus]
  * @param {boolean} [req.repair] one repair round-trip when output is invalid
+ * @param {boolean} [req.disableReasoning] request no reasoning for this Chat Completion only
  * @param {number} [req.timeoutMs] give up on a single call after this long (0 = never)
  * @param {string[]} [req.images] image data URLs sent with the user message (Chat Completion only)
  * @returns {Promise<{ value: any, raw: string, meta: object }>}
@@ -165,7 +166,9 @@ export async function runStructured(ctx, req) {
     const route = describeRoute(ctx, profileId);
     const vision = !!req.images?.length;
     const chat = ctx.ChatCompletionService;
-    const source = vision && !profileId && ctx.chatCompletionSettings?.chat_completion_source;
+    // Profiles can enable reasoning independently of the active preset. Never toggle shared settings.
+    const disableReasoning = req.disableReasoning && route.schemaEnforced && (route.mode === 'profile' || ctx.chatCompletionSettings?.show_thoughts);
+    const source = !profileId && ctx.chatCompletionSettings?.chat_completion_source;
     const selectedProfile = vision && profileId ? visionDestination(ctx, profileId) : null;
     if (vision) {
         const setup = problem => new AiError(`${problem}. Choose a vision-capable Chat Completion connection or profile in “Creation model”.`, { meta: route });
@@ -198,7 +201,7 @@ export async function runStructured(ctx, req) {
 
     // Keep the original connector and model if the user switches connections before a repair.
     let payload;
-    const sendMainImage = async (msgs, override, signal) => {
+    const sendMainChat = async (msgs, override, signal) => {
         payload ??= await chat.presetToGeneratePayload({}, {}, { model: route.model, messages: msgs, stream: false, ...override });
         signal.throwIfAborted();
         if (payload?.chat_completion_source !== source || payload.model !== route.model) {
@@ -214,8 +217,9 @@ export async function runStructured(ctx, req) {
         if (selectedProfile && visionDestination(ctx, profileId) !== selectedProfile) {
             throw new AiError('The selected profile changed. Check “Creation model” and try again.', { meta });
         }
-        if (route.mode === 'profile' || vision) {
+        if (route.mode === 'profile' || vision || disableReasoning) {
             const override = {};
+            if (disableReasoning) override.include_reasoning = false;
             if (schema && route.schemaEnforced) override.json_schema = { name: schemaName, value: schema, strict: false };
             const inner = new AbortController();
             const abort = () => inner.abort();
@@ -227,7 +231,7 @@ export async function runStructured(ctx, req) {
             try {
                 const request = profileId
                     ? ctx.ConnectionManagerRequestService.sendRequest(profileId, msgs, maxTokens, { stream: false, signal: inner.signal, extractData: false }, override)
-                    : sendMainImage(msgs, override, inner.signal);
+                    : sendMainChat(msgs, override, inner.signal);
                 raw = await limited(Promise.race([request, cancelled]), abort);
                 if (vision && raw?.error) throw new Error();
             } catch (e) {
