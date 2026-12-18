@@ -4,6 +4,7 @@ import { createProject, newCharacter } from '../src/core/project.js';
 import { createStore } from '../src/core/store.js';
 import { generateNanoImage, setNanoSessionKey } from '../src/st/nanogpt.js';
 import { illustrateScene } from '../src/st/scene-illustration.js';
+import { sceneHistory, traceScene } from '../src/st/scene-debug.js';
 
 function fixture() {
     const project = createProject('Scene test');
@@ -52,6 +53,30 @@ function remembered(t, tabOnly = false) {
     f.run = options => run({ onStatus: text => statuses.push(text), ...options });
     return Object.assign(f, { items, statuses, storage, saved: () => JSON.parse([...items.values()][0]) });
 }
+
+test('scene debug identifies rejected rules without retaining model data or retrying', async t => {
+    const f = remembered(t, true);
+    const snapshot = { avatar: 'mara.png', chatId: 'chat-a' };
+    const set = { field: 'contact', op: 'set', value: 'private-value', confidence: 'established' };
+    const clear = { field: 'contact', op: 'clear' };
+    for (const [changes, problem] of [
+        [[{ ...set, confidence: 'private-guess' }], '$.changes[0].confidence: unsupported choice'],
+        [[{ ...set, field: 'private-field' }], '$.changes[0].field: unsupported choice'],
+        [[set, clear], '$.changes[1].field: duplicate field'],
+        [[{ ...clear, value: 'private-extra' }], '$.changes[0]: extra fields on clear'],
+        [[{ ...set, confidence: undefined }], '$.changes[0].confidence: missing confidence'],
+        [[{ ...set, value: 'x'.repeat(301) }], '$.changes[0].value: value too long'],
+    ]) {
+        f.ctx.generateRaw = async () => JSON.stringify({ reset: false, changes });
+        await assert.rejects(traceScene('More', snapshot, trace => f.run({ runLlm: undefined, trace })), /Scene analysis stopped/);
+        const [entry] = sceneHistory(f.account, snapshot).entries;
+        assert.equal(entry.problem, problem);
+        assert.equal(entry.callCount, 1);
+        assert.doesNotMatch(JSON.stringify([...f.items.values()]), /private-|rainy platform/);
+    }
+    assert.ok(f.calls.every(call => call === 'portrait'));
+    assert.equal(f.items.size, 1);
+});
 
 test('concurrent analysis is excluded and stale work cannot publish or submit', async t => {
     const f = remembered(t);

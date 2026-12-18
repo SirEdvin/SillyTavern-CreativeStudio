@@ -17,12 +17,31 @@ const problems = [
     [/Request failed/i, 'Request failed'],
 ];
 
+// Rebuild diagnostics from known paths and rules, never from arbitrary model fields or error text.
+const sceneRules = [
+    'expected object', 'expected array', 'expected boolean', 'expected string', 'is required',
+    'unsupported choice', 'duplicate field', 'missing confidence', 'missing value', 'blank value', 'value too long',
+    'extra fields on clear', 'extra fields on set', 'extra fields on update', 'too many changes', 'invalid saved state',
+];
+function sceneProblem(message) {
+    if (typeof message !== 'string') return;
+    const issue = message.replace(/^Scene analysis stopped \(\d+\/\d+\): /, '').replace(/^Invalid physical scene update\. /, '');
+    const match = /^(\$(?:\.reset|\.changes(?:\[\d{1,2}\](?:\.(?:field|op|value|confidence))?)?)?): (.+)/.exec(issue);
+    if (!match) return;
+    const [, path, detail] = match;
+    const rule = detail.startsWith('must be one of ') ? 'unsupported choice'
+        : detail.startsWith('must be at least ') ? 'blank value'
+        : detail.startsWith('allows at most ') ? 'too many changes'
+        : sceneRules.find(rule => detail.startsWith(rule));
+    if (rule) return `${path}: ${rule}`;
+}
+
 function summary(entry) {
     if (!number(entry?.start) || !stages.includes(entry.stage) || !Array.isArray(entry.calls)) return null;
     return {
         start: entry.start, durationMs: number(entry.durationMs), source: entry.source === 'More' ? 'More' : 'Pictures',
         status: ['Saved', 'Cancelled', 'Failed'].includes(entry.status) ? entry.status : 'Failed', stage: entry.stage,
-        problem: problems.find(([, label]) => label === entry.problem)?.[1], http: number(entry.http),
+        problem: sceneProblem(entry.problem) ?? problems.find(([, label]) => label === entry.problem)?.[1], http: number(entry.http),
         imageModel: id(entry.imageModel), callCount: number(entry.callCount),
         calls: entry.calls.slice(-8).filter(Boolean).map(call => ({
             schema: id(call.schema), route: id(call.route), provider: id(call.provider), model: id(call.model),
@@ -59,7 +78,7 @@ export async function traceScene(source, snapshot, run) {
     } catch (error) {
         const message = error?.message ?? '';
         trace.status = /cancelled|aborted/i.test(message) ? 'Cancelled' : 'Failed';
-        trace.problem = problems.find(([pattern]) => pattern.test(message))?.[1];
+        trace.problem = sceneProblem(message) ?? problems.find(([pattern]) => pattern.test(message))?.[1];
         trace.http = Number(/\bHTTP (\d{3})\b/.exec(message)?.[1]);
         throw error;
     } finally {
