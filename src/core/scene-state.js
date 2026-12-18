@@ -5,15 +5,17 @@ export const confidenceLevels = ['established', 'tentative'];
 export const factLimit = 300;
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-function factProblem(fact, path) {
+function factProblem(fact, path, op = 'set') {
     if (!record(fact)) return `${path}: expected object`;
-    if (!('confidence' in fact)) return `${path}.confidence: missing confidence`;
-    if (!confidenceLevels.includes(fact.confidence)) return `${path}.confidence: unsupported choice`;
-    if (!('value' in fact)) return `${path}.value: missing value`;
+    if (Object.keys(fact).some(key => key !== 'value' && key !== 'confidence')) return `${path}: extra fields on ${op}`;
+    // Both operations share a schema. Validate redundant clear metadata, but never store it.
+    if (Object.hasOwn(fact, 'confidence')) {
+        if (!confidenceLevels.includes(fact.confidence)) return `${path}.confidence: unsupported choice`;
+    } else if (op === 'set') return `${path}.confidence: missing confidence`;
+    if (!Object.hasOwn(fact, 'value')) return op === 'set' ? `${path}.value: missing value` : undefined;
     if (typeof fact.value !== 'string') return `${path}.value: expected string`;
     if (!fact.value.trim()) return `${path}.value: blank value`;
     if (fact.value.length > factLimit) return `${path}.value: value too long`;
-    if (Object.keys(fact).length !== 2) return `${path}: extra fields on set`;
 }
 
 export function validSceneState(state) {
@@ -36,14 +38,11 @@ export function applySceneChanges(previous, update) {
         if (!sceneFields.includes(field)) throw invalid(`${path}.field: unsupported choice`);
         if (seen.has(field)) throw invalid(`${path}.field: duplicate field`);
         seen.add(field);
-        if (op === 'clear') {
-            if (Object.keys(fact).length) throw invalid(`${path}: extra fields on clear`);
-            delete state[field];
-        } else if (op === 'set') {
-            const problem = factProblem(fact, path);
-            if (problem) throw invalid(problem);
-            state[field] = fact;
-        } else throw invalid(`${path}.op: unsupported choice`);
+        if (op !== 'set' && op !== 'clear') throw invalid(`${path}.op: unsupported choice`);
+        const problem = factProblem(fact, path, op);
+        if (problem) throw invalid(problem);
+        if (op === 'clear') delete state[field];
+        else state[field] = fact;
     }
     if (!validSceneState(state)) throw invalid('$: invalid saved state');
     return state;

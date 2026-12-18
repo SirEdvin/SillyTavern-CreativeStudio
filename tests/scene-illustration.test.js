@@ -63,7 +63,7 @@ test('scene debug identifies rejected rules without retaining model data or retr
         [[{ ...set, confidence: 'private-guess' }], '$.changes[0].confidence: unsupported choice'],
         [[{ ...set, field: 'private-field' }], '$.changes[0].field: unsupported choice'],
         [[set, clear], '$.changes[1].field: duplicate field'],
-        [[{ ...clear, value: 'private-extra' }], '$.changes[0]: extra fields on clear'],
+        [[{ ...clear, value: 'private-extra', reason: 'private-reason' }], '$.changes[0]: extra fields on clear'],
         [[{ ...set, confidence: undefined }], '$.changes[0].confidence: missing confidence'],
         [[{ ...set, value: 'x'.repeat(301) }], '$.changes[0].value: value too long'],
     ]) {
@@ -259,7 +259,8 @@ test('live scene requests disable reasoning locally on both main and profile Cha
         const answer = ({ include_reasoning, json_schema }, max) => {
             requests.push([json_schema.name, include_reasoning, max]);
             return JSON.stringify(json_schema.name === 'scene_update'
-                ? { reset: false, changes: [] } : { scene: 'Platform', instruction: 'Show her black coat.' });
+                ? { reset: false, changes: [{ field: 'contact', op: 'clear', value: 'released', confidence: 'established' }] }
+                : { scene: 'Platform', instruction: 'Show her black coat.' });
         };
         Object.assign(f.ctx, {
             mainApi: 'openai', chatCompletionSettings: settings, getChatCompletionModel: () => 'deepseek-flash',
