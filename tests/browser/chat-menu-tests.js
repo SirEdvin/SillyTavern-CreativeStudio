@@ -79,6 +79,35 @@ window.runMoreMenuTests=async({scenario='existing'}={})=>{
     window.moreMenuResults=results;document.querySelector('#test-report').textContent=results.join('\n');return results;
 };
 
+window.runSceneDebugTests = async () => {
+    await window.runMoreMenuTests({scenario:'existing'});
+    const {calls,ctx} = window.sceneHarness;
+    const start = calls.length;
+    const debug = document.querySelector('#cs-option-scene-debug');
+    assert(debug?.previousElementSibling.id === 'cs-option-illustrate-scene', 'debug follows illustration');
+    const open = async () => {
+        document.querySelector('#options_button').click();
+        debug.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter', bubbles:true }));
+        await waitFor(() => document.querySelector('#cs-scene-debug section'));
+        return document.querySelector('#cs-scene-debug');
+    };
+    const dialog = await open();
+    assert(dialog.open && dialog.textContent.includes('railway platform'), 'scene available after attachment');
+    assert(dialog.textContent.includes('scene_update') && dialog.textContent.includes('scene_illustration'), 'both text calls visible');
+    assert(!dialog.textContent.includes('umbrella') && !document.querySelector('#cs-root'), 'no transcript or Studio shell');
+    dialog.close(); await waitFor(() => !dialog.isConnected);
+    ctx.chat[0].mes = 'Edited earlier evidence';
+    const stale = await open();
+    assert(!stale.textContent.includes('railway platform') && stale.textContent.includes('Earlier messages changed'), 'stale facts hidden');
+    stale.close(); await waitFor(() => !stale.isConnected);
+    ctx.getCurrentChatId = () => 'another-chat';
+    const other = await open();
+    assert(!other.querySelector('details') && !other.querySelector('dl'), 'different chat sees neither history nor facts');
+    other.close();
+    assert(calls.length === start, 'inspection starts no generation or save');
+    return 'PASS: More menu placement, inspection after attachment, stale facts and chat isolation';
+};
+
 window.runBrowserKeyTests=async({phase='save'}={})=>{
     const {ctx}=window.sceneHarness;setNanoSessionKey('',ctx);
     await initNanoKeyStore(ctx);

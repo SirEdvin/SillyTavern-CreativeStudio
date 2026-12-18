@@ -20,9 +20,7 @@ async function analyzeScene({ handle, snapshot, turns, env, request, check, chec
     const busy = new Error('Scene analysis is already running for this chat.');
     const locks = globalThis.navigator?.locks;
     const run = async () => {
-        let checkpoint;
-        try { checkpoint = sceneCheckpoint(handle, snapshot, locks ? globalThis.localStorage : globalThis.sessionStorage); }
-        catch { /* Site storage may be blocked. */ }
+        const checkpoint = sceneCheckpoint(handle, snapshot);
         const evidence = await sceneEvidence(turns, snapshot, checkpoint?.saved);
         check();
         const batches = sceneBatches(evidence.messages, snapshot.limits);
@@ -61,7 +59,7 @@ async function analyzeScene({ handle, snapshot, turns, env, request, check, chec
 }
 
 export async function illustrateScene({ store, env, projectId, characterId, ctx, generate,
-    signal, onStatus = () => {}, messages = 12, guidance = '', runLlm = runStructured, guard = () => {} }) {
+    signal, onStatus = () => {}, messages = 12, guidance = '', runLlm = runStructured, guard = () => {}, trace }) {
     // ST getContext() returns a snapshot wrapper: refresh it for ownership checks, not just once at job start.
     const context = () => ctx ?? stContext();
     const startedContext = context();
@@ -89,11 +87,14 @@ export async function illustrateScene({ store, env, projectId, characterId, ctx,
         }
     };
     check();
+    if (trace) trace.stage = 'Portrait';
     onStatus('Loading the original character portrait…');
     const bytes = await mediaBytes(env, reference);
     check();
     if (!bytes?.length) throw new Error('The reference portrait could not be read.');
     const handle = await sceneAccount(startedContext);
+    if (trace?.handle && trace.handle !== handle) throw new Error('The active account changed. Start scene illustration again.');
+    if (trace) trace.handle = handle;
     check();
     const checkOwner = async () => {
         check();
@@ -105,11 +106,13 @@ export async function illustrateScene({ store, env, projectId, characterId, ctx,
         check();
         const { schema, schemaName, maxTokens, strict } = getTask(id);
         const result = await runLlm(startedContext, { ...buildTask(id, args, options), schema, schemaName, maxTokens, strict,
-            disableReasoning: true, profileId: project.settings?.creationProfileId ?? '', signal, onStatus: status });
+            disableReasoning: true, profileId: project.settings?.creationProfileId ?? '', signal, onStatus: status, trace });
         check();
         return result;
     };
+    if (trace) trace.stage = 'Scene facts';
     const { state, warning } = await analyzeScene({ handle, snapshot, turns, env, request, check, checkOwner, onStatus });
+    if (trace) trace.stage = 'Image direction';
     onStatus('Writing image instructions…');
     const result = await request('media.scene', { card: character.card, state, guidance });
     const description = typeof result?.value?.scene === 'string' ? result.value.scene.trim() : '';
@@ -120,10 +123,12 @@ export async function illustrateScene({ store, env, projectId, characterId, ctx,
     }
     // Keep the required composition in the actual image request even with old overrides or imperfect LLM output.
     const instruction = `${rawInstruction}\n\n${SCENE_POV_RULE}`;
+    if (trace) trace.stage = 'Image generation';
     onStatus('Editing the portrait into the current scene with NanoGPT…');
     const image = await generate({ reference: bytes, instruction, signal, beforeSubmit: checkOwner });
     await checkOwner();
     if (!image?.bytes?.length) throw new Error('The image provider returned no image.');
+    if (trace) trace.stage = 'Gallery save';
     onStatus('Saving the scene illustration…');
     const media = await saveCharacterPicture(env, store, projectId, characterId, image.bytes, {
         purpose: 'scene', prompt: instruction, seed: image.seed ?? null, referenceMediaId: portraitId,

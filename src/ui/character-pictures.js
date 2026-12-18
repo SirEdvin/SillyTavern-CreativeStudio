@@ -16,6 +16,7 @@ import { ensureCharacterPortrait } from '../st/portrait.js';
 import { stContext } from '../st/env.js';
 import { captureScene, assertSceneCurrent } from '../core/scene.js';
 import { illustrateScene } from '../st/scene-illustration.js';
+import { traceScene } from '../st/scene-debug.js';
 import { generateNanoImage } from '../st/nanogpt.js';
 import { takeSceneShortcut } from './scene-shortcut.js';
 
@@ -225,13 +226,17 @@ export function CharacterPictures({ store, env, project, ch }) {
         try {
             if (shortcut) assertSceneCurrent(stContext(), shortcut.snapshot);
             const selectedSettings = { ...imageSettings() };
-            const generated = await illustrateScene({ store, env, projectId: project.id, characterId: ch.id,
+            const snapshot = captureScene(stContext(), ch, { messages: selectedSettings.sceneMessages });
+            const generated = await traceScene('Pictures', snapshot, trace => illustrateScene({ store, env, projectId: project.id, characterId: ch.id,
                 signal: controller.signal, onStatus: (text, kind) => {
                     setSceneStatus(text);
                     if (kind === 'warning') env.toast(text, '', 8000);
                 }, messages: selectedSettings.sceneMessages,
-                guidance: sceneGuidance, generate: args => generateNanoImage({ ...args, settings: selectedSettings }),
-            });
+                trace, guidance: sceneGuidance, generate: args => {
+                    trace.imageModel = selectedSettings.nanoModel;
+                    return generateNanoImage({ ...args, settings: selectedSettings });
+                },
+            }));
             setSceneResult(generated);
             env.toast('Scene illustration saved. Your original avatar is unchanged.', 'ok');
             shortcut?.complete(generated);

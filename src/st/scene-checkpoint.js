@@ -18,7 +18,10 @@ export function sceneCheckpoint(handle, { avatar, chatId }, storage) {
         && Number.isSafeInteger(record.count) && record.count > 0
         && typeof record.digest === 'string' && /^[a-f0-9]{64}$/.test(record.digest) && validSceneState(record.state);
     let raw, saved = null;
-    try { raw = storage.getItem(key); } catch { return null; }
+    try {
+        if (storage === undefined) storage = globalThis.navigator?.locks ? globalThis.localStorage : globalThis.sessionStorage;
+        raw = storage.getItem(key);
+    } catch { return null; }
     try {
         const record = JSON.parse(raw);
         if (valid(record)) saved = record;

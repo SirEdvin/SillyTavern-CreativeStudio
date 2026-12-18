@@ -13,7 +13,7 @@
 body.cs-studio-open #sheld,
 body.cs-studio-open #top-bar { visibility: hidden; }
 
-.cs-studio {
+.cs-studio, #cs-scene-debug {
     --cs-gap: 8px;
     --cs-pad: 18px;
     --cs-radius: 6px;
@@ -30,6 +30,8 @@ body.cs-studio-open #top-bar { visibility: hidden; }
     --cs-err: #d9534f;
     --cs-ins-bg: color-mix(in srgb, #58b56b 28%, transparent);
     --cs-del-bg: color-mix(in srgb, #d9534f 28%, transparent);
+}
+.cs-studio {
     position: absolute;
     inset: 0;
     display: flex;
@@ -43,6 +45,35 @@ body.cs-studio-open #top-bar { visibility: hidden; }
 }
 .cs-studio * { box-sizing: border-box; }
 .cs-studio code, .cs-mono, .cs-pre { font-family: var(--monoFontFamily); font-size: 0.92em; }
+
+/* More menu diagnostics live outside the Studio shell. */
+#cs-scene-debug {
+    width: min(42rem, 94vw); max-height: 88dvh; padding: 0; overflow: auto; margin: auto;
+    color: var(--cs-fg, CanvasText); background: var(--cs-panel, Canvas); backdrop-filter: blur(18px);
+    border: 1px solid var(--cs-line, currentColor); border-radius: 10px; text-align: left;
+    font: inherit; line-height: 1.45; overflow-wrap: anywhere;
+}
+#cs-scene-debug::backdrop { background: var(--black50a, #0008); }
+#cs-scene-debug .cs-modal-head { background: var(--cs-panel, Canvas); z-index: 1; padding-inline: 16px; }
+#cs-scene-debug h2 { margin: 0; font-size: 1.15em; }
+#cs-scene-debug h3 { margin: 0; font-size: 1em; }
+#cs-scene-debug section { padding: 16px; }
+#cs-scene-debug p { margin: 4px 0; font-size: .92em; }
+#cs-scene-debug dl { margin: 12px 0 0; }
+#cs-scene-debug dl div { display: grid; grid-template-columns: minmax(7em, 30%) 1fr; gap: 8px; padding-block: 4px; }
+#cs-scene-debug dt::first-letter { text-transform: uppercase; }
+#cs-scene-debug dd { margin: 0; }
+#cs-scene-debug details, #cs-scene-debug section + section { border-top: 1px solid var(--cs-line, #8888); }
+#cs-scene-debug summary { padding: 10px 0; cursor: pointer; }
+#cs-scene-debug summary:focus-visible { outline: 2px solid currentColor; }
+#cs-scene-debug .cs-btn { min-height: 36px; }
+#cs-scene-debug textarea { width: 100%; box-sizing: border-box; }
+.cs-debug-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.cs-debug-call { white-space: pre-line; font-size: .9em; margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--cs-accent, currentColor); background: var(--cs-faint); }
+@media (max-width: 480px) {
+    #cs-scene-debug dl div { display: block; }
+    #cs-scene-debug dt { font-weight: bold; }
+}
 
 /* --- Top bar --- */
 .cs-topbar {

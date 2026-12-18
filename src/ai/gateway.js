@@ -201,19 +201,32 @@ export async function runStructured(ctx, req) {
 
     // Keep the original connector and model if the user switches connections before a repair.
     let payload;
-    const sendMainChat = async (msgs, override, signal) => {
+    const sendMainChat = async (msgs, override, signal, call) => {
         payload ??= await chat.presetToGeneratePayload({}, {}, { model: route.model, messages: msgs, stream: false, ...override });
         signal.throwIfAborted();
         if (payload?.chat_completion_source !== source || payload.model !== route.model) {
             throw new AiError('Chat Completion destination changed. Check “Creation model” and try again.', { meta });
         }
         const limit = 'max_completion_tokens' in payload ? 'max_completion_tokens' : 'max_tokens';
+        if (call) call.includeReasoning = payload.include_reasoning;
         return chat.sendRequest({ ...payload, messages: msgs, [limit]: maxTokens }, false, signal);
     };
 
     const callOnce = async msgs => {
         meta.attempts++;
         if (signal?.aborted) throw new AiError('Cancelled', { meta });
+        const trace = req.trace;
+        const call = trace && {
+            schema: schemaName, route: profileId ? 'profile' : vision || disableReasoning ? 'ChatCompletionService' : 'generateRaw',
+            provider: profileId || !route.schemaEnforced ? route.api : source, model: route.model, maxTokens,
+            chatReasoning: ctx.chatCompletionSettings?.show_thoughts,
+            includeReasoning: profileId && disableReasoning ? false : undefined,
+        };
+        if (trace) {
+            trace.callCount++;
+            trace.calls.push(call);
+            if (trace.calls.length > 8) trace.calls.shift();
+        }
         if (selectedProfile && visionDestination(ctx, profileId) !== selectedProfile) {
             throw new AiError('The selected profile changed. Check “Creation model” and try again.', { meta });
         }
@@ -231,7 +244,7 @@ export async function runStructured(ctx, req) {
             try {
                 const request = profileId
                     ? ctx.ConnectionManagerRequestService.sendRequest(profileId, msgs, maxTokens, { stream: false, signal: inner.signal, extractData: false }, override)
-                    : sendMainChat(msgs, override, inner.signal);
+                    : sendMainChat(msgs, override, inner.signal, call);
                 raw = await limited(Promise.race([request, cancelled]), abort);
                 if (vision && raw?.error) throw new Error();
             } catch (e) {
@@ -242,7 +255,16 @@ export async function runStructured(ctx, req) {
             } finally {
                 signal?.removeEventListener('abort', abort);
             }
-            return textFromRaw(ctx, raw, route.schemaEnforced ? 'openai' : 'textgenerationwebui');
+            const text = textFromRaw(ctx, raw, route.schemaEnforced ? 'openai' : 'textgenerationwebui');
+            if (call) {
+                call.finish = raw?.choices?.[0]?.finish_reason;
+                const message = raw?.choices?.[0]?.message;
+                if (message) call.reasoningReturned = !!(message.reasoning_content || message.reasoning);
+                call.completionTokens = raw?.usage?.completion_tokens;
+                call.reasoningTokens = raw?.usage?.completion_tokens_details?.reasoning_tokens;
+                call.replyChars = text?.length;
+            }
+            return text;
         }
         // Main API route; not abortable inside ST, so race it against our signal and the time limit.
         const gen = ctx.generateRaw({
@@ -252,7 +274,9 @@ export async function runStructured(ctx, req) {
         });
         const abort = new Promise((_, rej) => signal?.addEventListener('abort', () => rej(new AiError('Cancelled (the request may still finish in the background)', { meta })), { once: true }));
         try {
-            return String(await limited(Promise.race([gen, abort])));
+            const text = String(await limited(Promise.race([gen, abort])));
+            if (call) call.replyChars = text.length;
+            return text;
         } catch (e) {
             if (e instanceof AiError) throw e;
             throw new AiError(`Request failed: ${e?.message ?? e}`, { meta, cause: e });
