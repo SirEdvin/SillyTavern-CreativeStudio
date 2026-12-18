@@ -187,8 +187,116 @@ async function miraJourney() {
     check(!f.unexpected.length && f.calls.length === 1 && f.calls[0].jsonSchema.name === 'character_adjustment', 'unexpected requests');
 }
 
+async function fromPicture(scenario) {
+    const { writeCardChunks, readCardChunks } = await import('../../src/core/png.js');
+    const { base64ToBytes, bytesToBase64 } = await import('../../src/core/bytes.js');
+    const canvas = document.createElement('canvas');
+    canvas.width = 600; canvas.height = 1200;
+    canvas.getContext('2d').fillRect(90, 100, 420, 650);
+    const original = writeCardChunks(base64ToBytes(canvas.toDataURL().split(',')[1]), { chara: '{"name":"PRIVATE_CARD"}' });
+    const file = new File([original], 'portrait.png', { type: 'image/png' });
+    const inputClick = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () {
+        if (this.type !== 'file') return inputClick.call(this);
+        const dt = new DataTransfer(); dt.items.add(file);
+        this.files = dt.files; this.dispatchEvent(new Event('change'));
+    };
+    const requests = [];
+    const fields = { name: 'Iris', description: 'A green-eyed sailor.' };
+    ctx.chat = [{ mes: 'PRIVATE_CHAT' }];
+    ctx.chatCompletionSettings = { chat_completion_source: 'deepseek' };
+    ctx.getChatCompletionModel = () => 'deepseek-flash';
+    ctx.ChatCompletionService = {
+        presetToGeneratePayload: async (_, __, payload) => ({ ...ctx.chatCompletionSettings, ...payload }),
+        sendRequest: async payload => { requests.push(payload); return JSON.stringify(fields); },
+    };
+    await click('Characters');
+    if (scenario === 'dismiss') {
+        const save = env.storage.saveMedia, pending = Promise.withResolvers();
+        env.storage.saveMedia = async (...args) => { await pending.promise; return save(...args); };
+        await click('From picture');
+        check($('.cs-ai-status')?.textContent.includes('Saving picture'), 'first upload not pending');
+        HTMLInputElement.prototype.click = function () { this.dispatchEvent(new Event('cancel')); };
+        await click('From picture');
+        pending.resolve(); await tick();
+    } else if (scenario !== 'success') {
+        const service = ctx.ChatCompletionService, pending = Promise.withResolvers();
+        let sends = 0, saves = 0, active;
+        const incomplete = { blank: { ...fields, name: '  ' }, missing: { name: 'Iris' }, invalid: { ...fields, description: {} } };
+        service.sendRequest = async (_, __, signal) => {
+            sends++; active = signal;
+            if (scenario === 'provider') throw Error('private payload');
+            if (scenario in incomplete) return sends === 1 ? 'bad' : JSON.stringify(incomplete[scenario]);
+            if (['cancel', 'timeout', 'switch'].includes(scenario)) await pending.promise;
+            return JSON.stringify(fields);
+        };
+        if (scenario === 'setup') delete ctx.ChatCompletionService;
+        if (scenario === 'connector' || scenario === 'profile') {
+            ctx.extensionSettings.connectionManager = { profiles: [{ id: 'alternate', mode: 'cc', model: 'other' }] };
+            ctx.ConnectionManagerRequestService = { sendRequest: service.sendRequest };
+            file.arrayBuffer = async () => {
+                if (scenario === 'connector') ctx.chatCompletionSettings.chat_completion_source = 'custom';
+                else store.update(p => ({ ...p, settings: { ...p.settings, creationProfileId: 'alternate' } }));
+                return original.buffer;
+            };
+        }
+        env.storage.saveMedia = async () => {
+            saves++;
+            if (scenario === 'storage') throw Error('offline');
+            await pending.promise;
+            return 'user/files/late.png';
+        };
+        const timer = window.setTimeout;
+        if (scenario === 'timeout') window.setTimeout = (fn, ms, ...args) => timer(fn, ms === 250000 ? 1 : ms, ...args);
+        await click('From picture');
+        window.setTimeout = timer;
+        if (scenario === 'cancel' || scenario === 'cancel-save') await click(button('Cancel', '.cs-ai-status button'));
+        if (scenario === 'switch' || scenario === 'switch-save') { store.reset(other); store.reset(source); }
+        if (scenario === 'supersede') {
+            service.sendRequest = async () => { sends++; throw Error('second request'); };
+            await click('From picture');
+        }
+        if (scenario === 'leave') await click(button('Mira', '.cs-character-tile'));
+        pending.resolve(); await tick();
+        HTMLInputElement.prototype.click = inputClick;
+        const status = $('.cs-ai-status')?.textContent ?? '', toast = $('.cs-toast')?.textContent ?? '';
+        if (scenario in incomplete) check(sends === 2 && /name and description/.test(toast), 'invalid fields after repair');
+        if (scenario === 'storage') check(toast.includes('offline'), 'storage error');
+        if (scenario === 'setup') check(!sends && status.includes('Creation model'), 'setup guidance');
+        if (scenario === 'connector' || scenario === 'profile') check(!sends && toast.includes('Creation model'), 'portrait redirected during preparation');
+        if (scenario === 'provider') check(sends === 1 && /failed.*vision/.test(status) && !status.includes('private'), 'provider guidance');
+        if (scenario === 'timeout') check(status.includes('No answer after') && active.aborted, 'timeout');
+        if (scenario === 'cancel') check(active.aborted, 'cancel');
+        if (scenario === 'supersede') check(sends === 2, 'replacement not started');
+        check(saves === Number(['storage', 'cancel-save', 'switch-save', 'supersede', 'leave'].includes(scenario)), 'wrong save count');
+        const p = store.get();
+        check(p.characters.length === source.characters.length && !p.media.length && !f.calls.length && !f.unexpected.length, 'unexpected edit or fallback');
+        check(p.workspace?.characterId === (scenario === 'leave' ? mira.id : source.workspace?.characterId), 'selection stolen');
+        return;
+    } else await click('From picture');
+    HTMLInputElement.prototype.click = inputClick;
+    check(requests.length === 1 && !f.calls.length && !f.unexpected.length && !ctx.characters.length, 'unexpected dispatch or publication');
+    const { messages } = requests[0];
+    check(messages.map(m => m.role).join() === 'system,user' && !/PRIVATE_CHAT|PRIVATE_CARD/.test(JSON.stringify(requests)), 'unrelated content');
+    const [text, image] = messages[1].content;
+    check(messages[1].content.length === 2 && text.type === 'text' && text.text.includes('portrait') && image.type === 'image_url', 'multipart portrait');
+    const clean = base64ToBytes(image.image_url.url.split(',')[1]);
+    const bitmap = await createImageBitmap(new Blob([clean]));
+    check(bitmap.height === 1024 && bitmap.width === 512 && !readCardChunks(clean).winner, 'portrait size or metadata');
+    bitmap.close();
+    const p = store.get(), ch = p.characters.at(-1), media = p.media[0];
+    check(p.characters.length === source.characters.length + 1 && ch.card.data.name === fields.name && ch.card.data.description === fields.description, 'character fields');
+    check(p.workspace.characterId === ch.id && $('.cs-main').textContent.includes(fields.name), 'new character did not open');
+    check(p.media.length === 1 && ch.avatarMediaId === media.id && ch.links.media.includes(media.id), 'avatar/reference');
+    check(bytesToBase64(f.files.get(media.url.slice(1))) === bytesToBase64(original), 'original portrait changed');
+}
+
 await tick();
 f.ready = true;
+if (location.search.startsWith('?vision')) {
+    await fromPicture(new URLSearchParams(location.search).get('vision') || 'success');
+    document.title = 'PASS';
+}
 if (location.search === '?mira') {
     await miraJourney();
     document.title = 'PASS';
