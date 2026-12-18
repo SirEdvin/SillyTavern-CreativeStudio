@@ -5,7 +5,8 @@
 //     Uses the profile's API/model/preset without switching the user's active connection. Cancellable.
 //     Chat Completion: json_schema is passed (native enforcement where the source supports it).
 //     Text Completion: no ST-level schema support; we rely on prompted JSON (+ optional backend hints).
-//  2. Main API → generateRaw({prompt: messages, jsonSchema (CC only, returnInvalid:true), responseLength}).
+//  2. Main API with images → ChatCompletionService (generateRaw flattens multipart content).
+//  3. Main API text → generateRaw({prompt: messages, jsonSchema (CC only, returnInvalid:true), responseLength}).
 //     Not cancellable in ST; a cancelled call is detached and its result discarded.
 // We always request raw text and parse it ourselves because ST replaces unparsable JSON with "{}".
 
@@ -68,6 +69,14 @@ function safeGetProfile(ctx, id) {
     } catch {
         return ctx.extensionSettings?.connectionManager?.profiles?.find(p => p.id === id) ?? null;
     }
+}
+
+/** Request-local comparison only: changing a destination must not redirect a portrait. */
+export function visionDestination(ctx, profileId) {
+    if (profileId) return JSON.stringify([profileId, safeGetProfile(ctx, profileId)]);
+    const s = ctx.chatCompletionSettings ?? {};
+    return JSON.stringify([ctx.mainApi, s.chat_completion_source, describeRoute(ctx).model, s.reverse_proxy, s.custom_url,
+        s.azure_base_url, s.azure_deployment_name, s.vertexai_region, s.zai_endpoint, s.siliconflow_endpoint, s.minimax_endpoint, s.pollinations_endpoint]);
 }
 
 function isChatCompletionProfile(ctx, profile) {
@@ -147,16 +156,28 @@ export async function runChat(ctx, { messages, profileId = '', maxTokens = 400, 
  * @param {(s: string) => void} [req.onStatus]
  * @param {boolean} [req.repair] one repair round-trip when output is invalid
  * @param {number} [req.timeoutMs] give up on a single call after this long (0 = never)
- * @param {string[]} [req.images] image data URLs sent with the user message (Chat Completion profiles only)
+ * @param {string[]} [req.images] image data URLs sent with the user message (Chat Completion only)
  * @returns {Promise<{ value: any, raw: string, meta: object }>}
  */
 export async function runStructured(ctx, req) {
     const { schema, schemaName = 'result', profileId = '', maxTokens = 2048, signal, onStatus = () => {}, repair = true } = req;
     const timeoutMs = req.timeoutMs ?? timeoutFor(maxTokens);
     const route = describeRoute(ctx, profileId);
+    const vision = !!req.images?.length;
+    const chat = ctx.ChatCompletionService;
+    const source = vision && !profileId && ctx.chatCompletionSettings?.chat_completion_source;
+    const selectedProfile = vision && profileId ? visionDestination(ctx, profileId) : null;
+    if (vision) {
+        const setup = problem => new AiError(`${problem}. Choose a vision-capable Chat Completion connection or profile in “Creation model”.`, { meta: route });
+        if (profileId && !route.ok) throw setup(route.label);
+        if (!route.schemaEnforced) throw setup('Text Completion cannot send pictures');
+        if (profileId && typeof ctx.ConnectionManagerRequestService?.sendRequest !== 'function') throw setup('Connection Manager is unavailable');
+        if (!profileId && (!source?.trim() || !route.model?.trim())) throw setup('The main Chat Completion source or model is missing');
+        if (!profileId && (typeof chat?.presetToGeneratePayload !== 'function' || typeof chat.sendRequest !== 'function')) {
+            throw setup('This SillyTavern version cannot send pictures over the main connection');
+        }
+    }
     if (!route.ok && route.mode === 'profile') throw new AiError(route.label, { meta: route });
-    // ST's generateRaw and Text Completion flatten message content to strings, so pictures only survive a CC profile.
-    if (req.images?.length && !(route.mode === 'profile' && route.schemaEnforced)) throw new AiError('Reading a picture needs a Chat Completion creation profile with a vision model. Choose one in “Creation model”.', { meta: route });
     const messages = buildMessages(req);
     const promptHash = hashString(JSON.stringify(messages));
     const started = Date.now();
@@ -175,24 +196,47 @@ export async function runStructured(ctx, req) {
         return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
     };
 
+    // Keep the original connector and model if the user switches connections before a repair.
+    let payload;
+    const sendMainImage = async (msgs, override, signal) => {
+        payload ??= await chat.presetToGeneratePayload({}, {}, { model: route.model, messages: msgs, stream: false, ...override });
+        signal.throwIfAborted();
+        if (payload?.chat_completion_source !== source || payload.model !== route.model) {
+            throw new AiError('Chat Completion destination changed. Check “Creation model” and try again.', { meta });
+        }
+        const limit = 'max_completion_tokens' in payload ? 'max_completion_tokens' : 'max_tokens';
+        return chat.sendRequest({ ...payload, messages: msgs, [limit]: maxTokens }, false, signal);
+    };
+
     const callOnce = async msgs => {
         meta.attempts++;
         if (signal?.aborted) throw new AiError('Cancelled', { meta });
-        if (route.mode === 'profile') {
+        if (selectedProfile && visionDestination(ctx, profileId) !== selectedProfile) {
+            throw new AiError('The selected profile changed. Check “Creation model” and try again.', { meta });
+        }
+        if (route.mode === 'profile' || vision) {
             const override = {};
             if (schema && route.schemaEnforced) override.json_schema = { name: schemaName, value: schema, strict: false };
             const inner = new AbortController();
-            const relay = () => inner.abort();
-            signal?.addEventListener('abort', relay, { once: true });
+            const abort = () => inner.abort();
+            const cancelled = new Promise((_, reject) => {
+                inner.signal.addEventListener('abort', () => reject(new AiError('Cancelled', { meta })), { once: true });
+            });
+            signal?.addEventListener('abort', abort, { once: true });
             let raw;
             try {
-                raw = await limited(ctx.ConnectionManagerRequestService.sendRequest(profileId, msgs, maxTokens, { stream: false, signal: inner.signal, extractData: false }, override), relay);
+                const request = profileId
+                    ? ctx.ConnectionManagerRequestService.sendRequest(profileId, msgs, maxTokens, { stream: false, signal: inner.signal, extractData: false }, override)
+                    : sendMainImage(msgs, override, inner.signal);
+                raw = await limited(Promise.race([request, cancelled]), abort);
+                if (vision && raw?.error) throw new Error();
             } catch (e) {
                 if (e instanceof AiError) throw e;
+                if (vision) throw new AiError(signal?.aborted ? 'Cancelled' : 'Picture request failed. Check that the selected model and provider support vision.', { meta });
                 const cause = e?.cause?.message ?? e?.message;
                 throw new AiError(signal?.aborted ? 'Cancelled' : `Request failed: ${cause}`, { meta, cause: e });
             } finally {
-                signal?.removeEventListener('abort', relay);
+                signal?.removeEventListener('abort', abort);
             }
             return textFromRaw(ctx, raw, route.schemaEnforced ? 'openai' : 'textgenerationwebui');
         }
@@ -227,7 +271,9 @@ export async function runStructured(ctx, req) {
         return { value, raw, meta };
     }
     let parsed = extractJson(raw);
-    let value = parsed.ok ? coerce(schema, parsed.value) : undefined;
+    // Never stringify a missing or malformed portrait field into a character name or description.
+    const normalize = value => vision ? value : coerce(schema, value);
+    let value = parsed.ok ? normalize(parsed.value) : undefined;
     let errors = parsed.ok ? validate(schema, value) : [{ path: '$', message: parsed.error }];
     if (parsed.ok) meta.repaired.push(...parsed.repaired);
 
@@ -243,14 +289,14 @@ export async function runStructured(ctx, req) {
             raw2 = await callOnce(fixMsgs);
         } catch (e) {
             // A failed repair must not throw away a usable first answer (it may only break a soft rule).
-            if (signal?.aborted || value === undefined) throw e;
+            if (vision || signal?.aborted || value === undefined) throw e;
             meta.repairError = e?.message ?? String(e);
         }
         const p2 = raw2 === null ? { ok: false } : extractJson(raw2);
         if (p2.ok) {
-            const v2 = coerce(schema, p2.value);
+            const v2 = normalize(p2.value);
             const e2 = validate(schema, v2);
-            if (e2.length < errors.length || !e2.length) {
+            if (e2.length < errors.length || !e2.length || (vision && value === undefined)) {
                 raw = raw2;
                 value = v2;
                 errors = e2;
@@ -261,6 +307,7 @@ export async function runStructured(ctx, req) {
     meta.durationMs = Date.now() - started;
     meta.validationErrors = errors;
     if (value === undefined) {
+        if (vision) throw new AiError('Could not read JSON from the picture request. Try a vision model that supports structured responses.', { meta });
         const onlyThinking = /^\s*<(think|thinking)>/i.test(String(raw)) && !String(raw).replace(/<(think|thinking)>[\s\S]*?(<\/\1>|$)/gi, '').trim();
         throw new AiError(onlyThinking
             ? 'The model used the whole response budget on reasoning and returned no JSON. Use a creation profile without reasoning, or a larger budget.'

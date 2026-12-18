@@ -4,6 +4,8 @@ import {
     Section, Empty, Diagnostics, Modal, Toggle, NumberInput, Select, downloadBlob, pickFile, fileBytes, cx,
 } from '../kit.js';
 import { useAiTask, AiStatus, CreationRoute } from '../ai.js';
+import { visionDestination } from '../../ai/gateway.js';
+import { stContext } from '../../st/env.js';
 import { pushProposals, PendingFor, isHandsFree } from '../proposals.js';
 import { startGeneration, developCharacter, isRunning, missingSteps } from '../generator.js';
 import { openPullPicker, StCharacterPicker } from '../st-pull.js';
@@ -54,29 +56,67 @@ export function CharactersArea(props) {
 function CharacterHome({ store, env, project, select }) {
     const [query, setQuery] = useState('');
     const ai = useAiTask(store);
+    const portrait = useRef(0);
+    const [stage, setStage] = useState('');
+    const cancel = () => {
+        portrait.current++;
+        setStage('');
+        ai.cancel();
+    };
+    useEffect(() => {
+        const unsubscribe = store.subscribe(p => {
+            if (p.id !== project.id) cancel();
+        });
+        return () => { unsubscribe(); cancel(); };
+    }, [store, project.id]);
     const add = (art, summary) => {
         store.update(p => upsertArtifact(p, 'characters', art, { action: 'create', actor: art.origin?.kind === 'import' ? 'import' : 'user', summary }), 'create character');
         select('characters', art.id);
     };
     const fromPicture = async () => {
-        const f = await pickFile('image/*');
-        if (!f) return;
         const projectId = project.id;
-        const bytes = await fileBytes(f);
-        let picture;
-        try { picture = await prepareNanoReference(bytes, 1024); } catch (e) { env.toast(e.message, 'error'); return; }
-        const r = await ai.run('character.from-image', { images: [picture.dataUrl] });
-        if (!r || store.get().id !== projectId) return;
-        const { name, description } = r.value;
+        const destination = () => visionDestination(stContext(), store.get().settings?.creationProfileId);
+        const selected = destination();
+        const previous = portrait.current;
+        const f = await pickFile('image/*');
+        if (!f || previous !== portrait.current || store.get().id !== projectId) return;
+        const request = ++portrait.current;
+        const current = () => portrait.current === request && store.get().id === projectId;
+        setStage('Preparing picture…');
         try {
+            const bytes = await fileBytes(f);
+            if (!current()) return;
+            const picture = await prepareNanoReference(bytes, 1024);
+            if (!current()) return;
+            if (destination() !== selected) {
+                env.toast('Creation model changed. Check the connection and choose the picture again.', 'error');
+                return;
+            }
+            setStage('');
+            const r = await ai.run('character.from-image', { images: [picture.dataUrl] });
+            if (!r || !current()) return;
+            const { name, description } = r.value ?? {};
+            if (![name, description].every(v => typeof v === 'string' && v.trim())) {
+                env.toast('The model must return a nonblank name and description. Try again.', 'error');
+                return;
+            }
+            setStage('Saving picture…');
             const { media, apply } = await saveMedia(env, store.get(), bytes, { name: `${name} avatar`, role: 'avatar' });
-            if (store.get().id !== projectId) return;
+            if (!current()) return;
             const card = emptyCardV3(name);
             card.data.description = description;
             const art = newCharacter(name, card);
-            store.update(p => selectCharacterAvatar(upsertArtifact(apply(p), 'characters', art, { action: 'create', actor: 'ai', summary: `${name} from a picture` }), projectId, art.id, media.id), 'create character from picture', { merge: false });
-            select('characters', art.id);
-        } catch (e) { env.toast(`Could not save the picture: ${e.message}`, 'error'); }
+            store.update(p => {
+                if (!current()) return p;
+                const next = upsertArtifact(apply(p), 'characters', art, { action: 'create', actor: 'ai', summary: `${name} from a picture` });
+                return selectCharacterAvatar(next, projectId, art.id, media.id);
+            }, 'create character from picture', { merge: false });
+            if (current()) select('characters', art.id);
+        } catch (e) {
+            if (current()) env.toast(`Could not create the character from this picture: ${e.message}`, 'error');
+        } finally {
+            if (current()) setStage('');
+        }
     };
     const chars = project.characters;
     return html`<div class="cs-area-head">
@@ -90,7 +130,7 @@ function CharacterHome({ store, env, project, select }) {
             <${Button} icon="user-plus" label="From SillyTavern…" title="Bring in one of your SillyTavern characters with its lorebook and sprites" onClick=${openPullPicker} />
         </div>
         <div class="cs-area-body">
-            <${AiStatus} ai=${ai} />
+            <${AiStatus} ai=${{ ...ai, cancel, busy: ai.busy || !!stage, status: stage || ai.status, error: stage ? null : ai.error }} />
             <p class="cs-page-intro">Choose a character to keep writing. Start with the basics; add world details, pictures and extra tools when you need them.</p>
             ${chars.length > 0 && html`<input class="text_pole cs-library-search" aria-label="Find a character" placeholder="Find a character…" value=${query} onInput=${e => setQuery(e.currentTarget.value)} />`}
             <${CharacterLibrary} project=${project} characters=${chars.filter(c => c.card.data.name.toLowerCase().includes(query.toLowerCase()))} select=${select} />

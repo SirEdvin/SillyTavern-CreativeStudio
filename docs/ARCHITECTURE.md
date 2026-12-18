@@ -11,6 +11,7 @@ ST's own `/api/files/upload` endpoint.
 | Need | Available to a UI extension in ST 1.19.0 | Evidence |
 |---|---|---|
 | Generate with the user's configured models | `generateRaw`, `ConnectionManagerRequestService.sendRequest(profileId, …)` (separate creation profile, cancellable, never switches the user's connection) | `public/scripts/st-context.js`, `public/scripts/extensions/shared.js:392-500`; exercised live (qwen3 via Ollama, custom OpenAI-compatible source) |
+| Read a portrait | Main Chat Completion uses `ChatCompletionService.presetToGeneratePayload` once and `sendRequest(payload, false, signal)` for raw output. A repair reuses that destination. Explicit profiles stay on Connection Manager. | `public/scripts/custom-request.js:462-479,575-605`; `generateRaw` would flatten image parts in `public/script.js:3945` |
 | Structured output | `json_schema` passed through to most Chat Completion sources | `src/endpoints/backends/chat-completions.js`; request body observed in the ST server log |
 | Characters | `/api/characters/{get,import,export,merge-attributes,delete}` | live test suite (`tests/live/live-integration.js`) |
 | World Info | `loadWorldInfo`/`saveWorldInfo` (cache + `WORLDINFO_UPDATED` stay coherent) | live test suite |
