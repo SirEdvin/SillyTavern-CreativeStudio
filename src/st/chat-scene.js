@@ -9,6 +9,8 @@ import { ensureCharacterPortrait } from './portrait.js';
 import { imageSettings, referenceImageReady } from './comfy.js';
 import { generateNanoImage } from './nanogpt.js';
 import { illustrateScene } from './scene-illustration.js';
+import { traceScene } from './scene-debug.js';
+import { sceneAccount } from './scene-checkpoint.js';
 import { initNanoKeyStore } from './nano-key-store.js';
 let active=false;
 
@@ -21,15 +23,18 @@ export async function illustrateChatMessage({target=captureChatTarget(),runtime,
     types.forEach(t=>ctx.eventSource?.on?.(t,changed));
     const guard=()=>{if(controller.signal.aborted)throw new Error('The chat changed. Scene illustration cancelled.');assertChatTarget(stContext(),target)};
     const serverGuard=async()=>{guard();await assertSavedTarget(target,{readChat});guard()};
-    const run=async()=>{
+    const run=()=>traceScene('More',target.snapshot,async trace=>{
         guard();
+        trace.handle=await sceneAccount(ctx);guard();
         if(typeof ctx.saveChat!=='function'||typeof ctx.updateMessageBlock!=='function')throw new Error('SillyTavern message saving/rendering APIs are unavailable.');
         const settings={...imageSettings()};
+        trace.imageModel=settings.nanoModel;
         if(settings.backend==='nanogpt'&&!settings.nanoSecretId&&!referenceImageReady()) {
             await initNanoKeyStore(ctx);guard();
         }
         if(settings.backend!=='nanogpt'||!referenceImageReady())throw new Error('Configure NanoGPT and its key in Creative Studio → Pictures → Image settings first. No image request was started.');
         await serverGuard(); // Fail before project creation or LLM work if a saved image already exists.
+        trace.stage='Character';
         const {store:visibleStore,env}=runtime??await getStudioRuntime();guard();
         let store=visibleStore;
         let shared=!!characterFromSt(store.get(),target.snapshot.avatar);
@@ -58,17 +63,18 @@ export async function illustrateChatMessage({target=captureChatTarget(),runtime,
         await ensureCharacterPortrait(store,env,projectId,characterId);guard();
         await persist();guard();
         const result=await illustrateScene({store,env,projectId,characterId,signal:controller.signal,guard,onStatus,
-            messages:settings.sceneMessages,runLlm,
+            messages:settings.sceneMessages,runLlm,trace,
             generate:args=>generate({...args,settings,beforeSubmit:async()=>{guard();await serverGuard();await args.beforeSubmit()}}),
         });
         // Preserve the paid output in its gallery even if attaching/saving the chat subsequently fails.
         await persist();
         guard();
+        trace.stage='Chat attachment';
         onStatus('Attaching the image to the latest character message…');
         await attachChatImage({target,media:result.media,scene:result.scene,readChat,guard});
         onStatus('Scene image attached to the character message and saved.');
         return {...result,projectId,characterId,messageIndex:target.index};
-    };
+    });
     active=true;
     try{
         const locks=globalThis.navigator?.locks;

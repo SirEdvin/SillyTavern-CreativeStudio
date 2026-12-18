@@ -128,6 +128,7 @@ details when you need them, then use **Export & use** to download a card or send
 | Make expression sprites | **Pictures → Expressions — same character, different moods**. Check the reference portrait, choose a face adapter, then **Generate one expression** before making a set. Needs ComfyUI and adapter models. |
 | Set up an image generator | **AI setup → Images**; select ComfyUI or SillyTavern Image Generation |
 | Keep poses and contact consistent across illustrations | Use **Illustrate current scene** in Pictures or chat More. Both remember this chat in your browser; changing the crop doesn’t move anyone. |
+| Check why a scene failed | **Chat → More → Scene debug** shows saved facts and up to five recent illustration attempts for this chat in this tab, including after reload. **Copy report** includes model IDs, stages and available token and reasoning details, not chat, prompts, replies, pictures or scene facts. **Clear history** leaves the scene intact. Opening the panel makes no model requests. |
 | Illustrate the current conversation from the character's portrait | **AI setup → Images → NanoGPT**, then the linked character's **Pictures → Illustrate current scene** |
 | Browse or clean up project images | **Pictures → Project picture library** shows every character's images; normal **Pictures** stays with the character you are working on |
 | Edit a lorebook | **World** |

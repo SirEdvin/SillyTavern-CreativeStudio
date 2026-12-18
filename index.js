@@ -43,7 +43,7 @@ function toggleStudio() {
 
 /** Chat-only illustration. Never mount or navigate Studio from this action. */
 function addSceneShortcut() {
-    addSceneMenuItem({ getProblem: () => {
+    addSceneMenuItem({ onDebug: async () => (await import('./src/ui/scene-debug.js')).openSceneDebug(), getProblem: () => {
         try { captureChatTarget(); return ''; } catch (error) { return error.message; }
     }, onRun: async () => {
         const target = captureChatTarget(); // Bind message/chat/swipe before lazy loading.

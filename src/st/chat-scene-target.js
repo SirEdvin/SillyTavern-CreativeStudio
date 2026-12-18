@@ -14,9 +14,12 @@ export function hasEmbeddedImage(message) {
     return !!(Object.getOwnPropertyDescriptor(extra,'image')?.value || extra.image_swipes?.length || extra.media?.some?.(m=>m.type==='image'&&m.url)
         || inlineImage(message?.mes) || inlineImage(extra.display_text));
 }
-export function captureChatTarget(ctx=stContext()) {
+export function captureChatScene(ctx=stContext()) {
     const avatar=ctx.characters?.[ctx.characterId]?.avatar;
-    const snapshot=captureScene(ctx,{origin:{kind:'st',avatar}},{messages:ctx.extensionSettings?.creativeStudio?.image?.sceneMessages});
+    return captureScene(ctx,{origin:{kind:'st',avatar}},{messages:ctx.extensionSettings?.creativeStudio?.image?.sceneMessages});
+}
+export function captureChatTarget(ctx=stContext()) {
+    const snapshot=captureChatScene(ctx);
     const index=latestReply(ctx);
     if(index<0)throw new Error('There is no visible character message to illustrate yet.');
     const message=ctx.chat[index];

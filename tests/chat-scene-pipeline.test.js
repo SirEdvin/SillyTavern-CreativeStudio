@@ -69,7 +69,13 @@ test('More and Pictures share an evidence cursor across restored chat and projec
     assert.equal(f.store.get().media.length, 5);
     assert.equal(f.store.get().characters[0].avatarMediaId, 'original');
     assert.equal(f.calls.paid, 4);
-    assert.equal(records.size, 1);
+    assert.equal([...records.keys()].filter(key => key.startsWith('creative-studio:scene:')).length, 1);
+    if (storage === 'sessionStorage') {
+        assert.equal(records.size, 2);
+        const history = [...records].find(([key]) => key.startsWith('creative-studio:scene-debug:'))[1];
+        assert.deepEqual(JSON.parse(history).map(entry => entry.status), ['Saved', 'Saved']);
+        assert.doesNotMatch(history, /private-marker|I wave|platform/);
+    }
     assert.doesNotMatch(JSON.stringify(f.saved()), /private-marker/);
     for (const bytes of Object.values(buildBundle(f.store.get()).files)) assert.doesNotMatch(new TextDecoder().decode(bytes), /private-marker/);
 });
