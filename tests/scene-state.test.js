@@ -43,10 +43,21 @@ test('state requests isolate narrative evidence and reject malformed JSON withou
     assert.deepEqual(applySceneChanges(state, value), state);
 });
 
+test('clear discards optional schema fields without replacing the fact or changing the input', () => {
+    const input = applySceneChanges({}, seated);
+    const expected = applySceneChanges(input, { reset: false, changes: [clear('contact')] });
+    for (const extra of [{ value: 'released' }, { confidence: 'tentative' }, { value: 'released', confidence: 'established' }]) {
+        assert.deepEqual(applySceneChanges(input, { reset: false, changes: [{ ...clear('contact'), ...extra }] }), expected);
+    }
+    assert.ok(input.contact);
+});
+
 test('invalid changes reject the whole update without mutating the input', () => {
     const input = applySceneChanges({}, seated), original = structuredClone(input);
     for (const bad of [clear('contact'), clear('__proto__'), clear('camera'), set('objects', ' '), set('objects', 1),
-        set('objects', 'x'.repeat(301)), set('objects', 'cup', 'guess'), { ...clear('objects'), value: 'x' },
+        set('objects', 'x'.repeat(301)), set('objects', 'cup', 'guess'), { ...clear('objects'), prompt: 'x' },
+        { ...clear('objects'), value: 'x'.repeat(301) }, { ...clear('objects'), confidence: 'guess' },
+        { ...clear('objects'), value: {} }, { ...clear('objects'), value: ' ' },
         { ...set('objects', 'cup'), prompt: 'no' }, { field: 'objects', op: 'move' }, null]) {
         assert.throws(() => applySceneChanges(input, { reset: false, changes: [clear('contact'), bad] }), /scene/i);
         assert.deepEqual(input, original);
