@@ -305,6 +305,12 @@ async function fromPicture(scenario) {
 
 await tick();
 f.ready = true;
+if (location.search==='?kotone') {
+    document.body.className=location.hash==='#light'?'light':'dark';
+    const {kotone}=await import('./kotone-tests.js');
+    await kotone({f,store,env,click,check,$,button,tick});
+    document.title='PASS';
+}
 if (location.search==='?creative') {
     document.body.className=location.hash==='#light'?'light':'dark';
     const {creativeShell}=await import('./creative-tests.js');
