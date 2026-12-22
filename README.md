@@ -103,6 +103,12 @@ Use `public/scripts/extensions/third-party/` instead to install it for every use
 
 <div align="center"><img src="docs/assets/divider.svg" width="520" alt="" /></div>
 
+## What’s new in 1.15.0
+
+Since 1.13.2, **Character Profiles** let you choose how Studio plans and writes a card. The **Creative Library** lets you choose who the character is. Keep reusable details in one project or share them across projects in your account. Review changes to shared material before adopting them.
+
+Start with a card and review its source passages, or build an identity by hand. Save a new interpretation without changing the original, then generate a separate playable draft when you’re ready. Share native cards and their linked World Info, not the private project backup. [Read about editions and backup safety](#creative-library).
+
 ## ✦ Start here
 
 Home gives you four starting points: **Import a card**, **From SillyTavern**, **Write a character**, and
@@ -134,6 +140,7 @@ details when you need them, then use **Export & use** to download a card or send
 | Edit a lorebook | **World** |
 | Edit presets, regex or STscript | **Advanced tools → Writing presets**, **Text cleanup** (regex), or **Quick Replies** (includes STscript) |
 | Choose how Studio writes a character | **Character Profiles** in Advanced tools; select a writer in the generator or on an existing character. |
+| Keep a character’s voice in a different setting | **Character tools → Decompose character…** to review one card, then **Advanced tools → Creative Library → Create adaptation…**. Use **From composition…** in Characters to draft a separate card. [How editions work](#creative-library) |
 | Edit the studio's AI instructions | **Advanced tools → AI instructions** |
 | Try a character before exporting | **Try a conversation**; select a character and connection, then **Start conversation** |
 
@@ -744,7 +751,9 @@ Plain ES modules, no build step. The UI is Preact + htm, and zip handling is ffl
 npm test
 ```
 
-201 unit tests cover card formats (PNG chunks, V1/V2/V3, CHARX), the lorebook engine, the regex engine, presets,
+For the full Studio shell with synthetic services, run `npm run test:browser:serve`. Open `/tests/browser/studio.html?creative` for the responsive review checks or `/tests/browser/studio.html?kotone` for the apartment, temple and human editions. Append `#light` for light colors. Wait for the tab title `PASS`; the console lists the native files inspected by the Kotone test. Scripted answers test request boundaries and file contents, not roleplay quality.
+
+The Node tests cover card formats (PNG chunks, V1/V2/V3, CHARX), the lorebook engine, the regex engine, presets,
 STscript and Quick Reply analysis, bundles, playtests, the AI instructions and content levels, the AI gateway (routes, lenient JSON, repair, timeouts) and the
 generation pipeline, workflow guidance, draft persistence, and deletion/Undo behavior. A live suite runs inside a
 SillyTavern tab against its server and creates then removes `CSTEST_*` items. Run it on a separate local test
