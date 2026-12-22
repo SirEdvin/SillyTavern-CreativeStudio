@@ -30,7 +30,7 @@ function ProposalsPanel({ store, project, selection, adjustments, review, creati
     const shown = scope === 'selection' && selection
         ? adjustments.filter(c => selection.type === 'characters' && c.id === selection.id) : adjustments;
     let list = project.proposals.filter(p => showDecided || p.status === 'pending');
-    if (scope === 'selection' && selection) list = list.filter(p => p.target.type === selection.type && (!p.target.id || p.target.id === selection.id));
+    if (scope === 'selection' && selection) list = list.filter(p => p.target.type === selection.type && p.target.id === selection.id);
     list = [...list].reverse();
     const rows=creative.filter(r=>scope==='all'||!selection||(selection.id===r.owner && (r.kind==='extraction'?selection.type==='characters':['creative','adaptation'].includes(selection.type))));
     return html`

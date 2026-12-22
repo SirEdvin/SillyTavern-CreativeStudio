@@ -1,6 +1,6 @@
 import {html,useState,useEffect} from './kit.js';
 import {uid} from '../core/bytes.js';
-import {categories,check} from '../core/creative.js';
+import {categories,check,maxReviewRows} from '../core/creative.js';
 import {reviewFor,setReview} from '../core/creative-review.js';
 import {passages,sourceRevision,extractRows,verifySource,approveExtraction,groupings,fidelity,destinations} from '../core/extraction.js';
 import {action,input,useLeave} from './creative-controls.js';
@@ -29,14 +29,17 @@ export function Extraction(props){
             const rows=extractRows(result,args);
             guard();
             if(row)offer({basis:r,row,rows});
-            else setReview(store,r,{kind:'extraction',projectId:p.id,owner:id,name,revision:sourceRevision(ch),rows});
+            else {
+                setReview(store,r,{kind:'extraction',projectId:p.id,owner:id,name:name.trim()||'Character',revision:sourceRevision(ch),rows});
+                offer(null);
+            }
             direct('');show(false);
         });
     }
     function save(){
         const i=r.rows.findIndex(x=>x.destination==='Unassigned'||(!x.text.trim()&&x.destination!=='Reject'));
         if(i>=0)return op.reveal('Assign a destination and text or reject this claim.',`[aria-label="${r.rows[i].destination==='Unassigned'?'Destination':'Claim'} ${i+1}"]`);
-        op.run(()=>{setReview(store,r,null,approveExtraction);env.toast('Composition saved in This project.');back();},false);
+        op.run(()=>{setReview(store,r,null,approveExtraction);env.toast('Composition saved in This project.');back();});
     }
     const options=html`<div class="cs-creative-grid">${input('Granularity',grouping,group,Object.keys(groupings))}${input('Fidelity',policy,rate,fidelity)}</div>
         ${grouping==='Custom'&&input('Custom grouping',direction,direct,true)}<p>${groupings[grouping]} · ${['Statements only','Statements and demonstrated behavior','Also allow labeled inference','Also allow labeled invention'][fidelity.indexOf(policy)]}</p>`;
@@ -49,7 +52,7 @@ export function Extraction(props){
             ${input('Claim '+(i+1),x.text,text=>replace({...x,text,authored:true}),true)}
             <div class="cs-creative-grid">${input('Category '+(i+1),x.category,category=>replace({...x,category,authored:true}),categories)}
             ${input('Destination '+(i+1),x.destination,destination=>replace({...x,destination}),[...destinations,'Reject'])}</div>
-            ${action(`Split claim ${i+1}`,()=>replace({...x,authored:true},{...x,id:uid('p'),text:'',authored:true}))}
+            ${action(`Split claim ${i+1}`,()=>replace({...x,authored:true},{...x,id:uid('p'),text:'',authored:true}),r.rows.length>=maxReviewRows)}
             ${prev&&action(`Merge claim ${i+1} with previous`,()=>edit([...r.rows.slice(0,i-1),{...prev,text:prev.text+'\n'+x.text,authored:true,evidence:[...prev.evidence,...x.evidence]},...r.rows.slice(i+1)]))}
             ${action(`Re-extract passages for claim ${i+1}`,()=>extract(x),!x.evidence.some(e=>e.quote))}
         </article>`;
@@ -68,10 +71,10 @@ export function Extraction(props){
             <details><summary>Re-extraction options</summary>${options}</details>
             <fieldset disabled=${!!replacement||stale}>${r.rows.map(claim)}</fieldset>
             ${replacement&&html`<article><h3>Proposed replacement</h3>${replacement.rows.map(x=>html`<p>${x.destination} · ${x.category} · ${x.text}</p>`)}
-                ${action('Accept replacement',()=>op.run(()=>{check(r===replacement.basis,'Review changed');verifySource(p,r);edit(r.rows.flatMap(x=>x===replacement.row?replacement.rows:x));offer(null);},false))}
+                ${action('Accept replacement',()=>op.run(()=>{check(r===replacement.basis,'Review changed');verifySource(p,r);edit(r.rows.flatMap(x=>x===replacement.row?replacement.rows:x));offer(null);}))}
                 ${action('Keep original',()=>offer(null))}</article>`}
             ${action('Save composition',save,stale||!!replacement,'primary')}
-            ${action('Discard',()=>{setReview(store,r,null);show(true);offer(null);})}`}
+            ${action('Discard',()=>op.run(()=>{setReview(store,r,null);show(true);offer(null);}))}`}
         </fieldset>${op.status}
     </section>`;
 }

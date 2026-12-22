@@ -4,6 +4,7 @@ import { clone, hashString, stableStringify, uid } from './bytes.js';
 export const categories = 'Identity Personality Voice Appearance Physiology Abilities Preferences Background Relationships Setting Affiliation Situation Examples Custom'.split(' ');
 export const types = 'Character Species Setting Organization Archetype Relationship Custom'.split(' ');
 export const emptyLibrary = () => ({ version: 1, heads: {}, snapshots: {} });
+export const maxReviewRows = 2048;
 export const pin = d => `${d.id}:${d.revision}:${hashString(stableStringify(d))}`;
 export const idOf = key => key.split(':')[0];
 const identifier = /^[ap]_[a-zA-Z0-9_-]{1,64}$/;
@@ -46,7 +47,7 @@ export function snapshot(lib, key) {
 
 // Track every path for inspection, but emit facts once. Outer decisions shadow
 // inherited ones. Required edges cannot silently turn into unrelated material.
-export function resolve(lib, key) {
+function walkGraph(lib, key) {
     const active = new Map(), paths = {}, choices = new Map();
     let visits = 0;
     function walk(k, stack, inherited, required = false) {
@@ -75,8 +76,11 @@ export function resolve(lib, key) {
             choices.set(target,use);
             rules.set(target,use);
         }
-        for (const ref of d.refs ?? []) walk(ref,[...stack,source],rules);
-        for (const ref of d.requires ?? []) walk(ref,[...stack,source],rules,true);
+        let contributes = !!d.category;
+        for (const ref of d.refs ?? []) if (walk(ref,[...stack,source],rules)) contributes=true;
+        for (const ref of d.requires ?? []) if (walk(ref,[...stack,source],rules,true)) contributes=true;
+        check(!required || contributes, `${path}: required composition has no effective components`);
+        return contributes;
     }
     walk(key,[],new Map());
     const nodes = [...active.values()];
@@ -84,8 +88,22 @@ export function resolve(lib, key) {
         check(!active.has(id), `${paths[d.id][0]} incompatible with ${paths[id]?.[0]}`);
     }
     const facts = nodes.filter(d => d.category);
-    check(facts.length, `${key}: no effective components`);
     return {facts, paths, nodes};
+}
+
+export function resolve(lib,key) {
+    const graph=walkGraph(lib,key);
+    check(graph.facts.length, `${key}: no effective components`);
+    return graph;
+}
+
+// Rewriting a dependent can cut the only path to a separately approved fact.
+// Promote only orphaned choices to direct references; validate the result again.
+export function includeSelections(lib,root,selections) {
+    const graph=walkGraph(put(lib,root),pin(root));
+    const active=new Set(graph.facts.map(pin));
+    const missing=selections.filter(k=>!active.has(k));
+    return {...root,refs:[...root.refs,...missing]};
 }
 
 export function compare(lib, fact) {

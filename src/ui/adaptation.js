@@ -2,7 +2,7 @@ import {html,useState,useEffect} from './kit.js';
 import {action,input,label,useLeave} from './creative-controls.js';
 import {useCreativeOperation} from './creative-operation.js';
 import {uid} from '../core/bytes.js';
-import {categories,resolve} from '../core/creative.js';
+import {categories,resolve,maxReviewRows} from '../core/creative.js';
 import {changes,modes,actions,adaptation,defaultMode,saveEdition} from '../core/adaptation.js';
 import {proposedEdition} from '../ai/adaptation.js';
 import {reviewFor,setReview} from '../core/creative-review.js';
@@ -59,7 +59,7 @@ export function Adaptation(props){
             guard();
             setReview(store,prior,null,q=>{guard();return saveEdition(q,result);},result);
             done(Object.keys(store.get().creative.heads).at(-1));set(null);
-        },!manual&&!review);
+        },!manual);
     }
     if(saved)return html`<section class="cs-area-body cs-creative"><h2 tabindex="-1">${p.creative.heads[saved]?'Adaptation saved':'Adaptation removed'} · This project</h2>${p.creative.heads[saved]?action('Open saved adaptation',back):action('Creative Library',()=>setArea('creative'))}</section>`;
     return html`<section class="cs-area-body cs-creative"><h2 tabindex="-1">${review?'Review adaptation':'Create adaptation'} · This project</h2>
@@ -75,9 +75,9 @@ export function Adaptation(props){
             <p>${manual?'No analysis.':plan.mode==='Automatic'?'Saves unless a decision is needed.':'Waits for your approval.'} This will not generate a card.</p>`}
         ${input('Edition name',plan.name,name=>update({name}))}
         ${rows.map(compare)}
-        ${action('Add component',()=>update({rows:[...rows,{id:uid('p'),action:'Add',category:'Situation',text:'',authored:true}]}))}
+        ${action('Add component',()=>update({rows:[...rows,{id:uid('p'),action:'Add',category:'Situation',text:'',authored:true}]}),rows.length>=maxReviewRows)}
         ${action(review||manual?'Save adaptation':'Analyze adaptation',submit,stale,'primary')}
-        ${review&&action('Discard',()=>{setReview(store,prior,null);back();})}
+        ${review&&action('Discard',()=>op.run(()=>{setReview(store,prior,null);back();}))}
         </fieldset>${op.status}
     </section>`;
 }

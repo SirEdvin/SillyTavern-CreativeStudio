@@ -4,13 +4,10 @@ import { check, keys, idOf, pin, snapshot, resolve, emptyLibrary, save, validate
 // Store only the chosen closure, never the account catalog or its discovery pointers.
 export function withAccountSnapshot(lib, account, key) {
     const snapshots={...lib.snapshots};
-    const copy=k=>{
-        if(snapshots[k]) return;
-        const d=snapshot(account,k);
-        snapshots[k]=d;
-        for(const child of [...d.refs??[],...d.requires??[],...d.decisions?.map(r=>r.use).filter(Boolean)??[],d.base].filter(Boolean)) copy(child);
-    };
-    copy(key);
+    for (const d of resolve(account,key).nodes) {
+        snapshots[pin(d)]=d;
+        if (d.category && d.base) snapshots[d.base]=snapshot(account,d.base);
+    }
     return {...lib,snapshots};
 }
 export function linkAccount(lib, account, key) {
@@ -59,7 +56,27 @@ export function pack(lib, roots) {
         };
         return visit(key,new Map());
     });
-    const pkg={version:1,roots:selected,items:[...items.values()]};
+    // A project override can materialize a local child under an Account
+    // composition. Fork the affected ancestors, never relax Account validation.
+    const forks=new Map();
+    // A later root can fork another revision of an already visited child.
+    let previous;
+    do {
+        previous=forks.size;
+        for (const d of items.values()) {
+            if (!d.id.startsWith('a_') || forks.has(d.id)) continue;
+            const edges=[...d.refs??[],...d.requires??[]];
+            if (edges.some(k=>k.startsWith('p_')||forks.has(idOf(k)))) forks.set(d.id,uid('p'));
+        }
+    } while (previous!==forks.size);
+    const mapped=new Map();
+    for (const [k,d] of items) {
+        if (forks.has(d.id)) d.id=forks.get(d.id);
+        for (const field of ['refs','requires']) if (d[field]) d[field]=d[field].map(x=>mapped.get(x));
+        if (d.incompatible) d.incompatible=d.incompatible.map(id=>forks.get(id)??id);
+        mapped.set(k,pin(d));
+    }
+    const pkg={version:1,roots:selected.map(x=>mapped.get(x)),items:[...items.values()]};
     unpack(pkg);
     return pkg;
 }

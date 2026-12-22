@@ -1,5 +1,5 @@
 import { pendingAdjustment, logHistory, now } from './project.js';
-import { check } from './creative.js';
+import { check, maxReviewRows } from './creative.js';
 
 export const reviewFor = (p,kind,owner) => p.creativeReviews?.find(r=>r.kind===kind && r.owner===owner && r.projectId===p.id);
 export function inventory(p) {
@@ -12,6 +12,7 @@ export function inventory(p) {
 
 // Replacing a preview never creates an undo step. Only the graph is undoable.
 export function setReview(store,previous,next,apply,r=previous??next) {
+    check((next?.rows?.length ?? 0)<=maxReviewRows,`A review may contain at most ${maxReviewRows} rows. Keep the original or extract a smaller selection.`);
     store.update(p=>{
         check(p.id===r.projectId && reviewFor(p,r.kind,r.owner)===previous,'Review changed. Reopen it.');
         const creativeReviews=p.creativeReviews.filter(x=>x!==previous);

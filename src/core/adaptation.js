@@ -1,5 +1,5 @@
 import {uid} from './bytes.js';
-import {prose,check,resolve,save,pin,categories} from './creative.js';
+import {prose,check,resolve,save,pin,categories,includeSelections} from './creative.js';
 
 export const changes=['Opening','Situation','Dependent role','Relationship','Setting','Species'];
 export const modes=['Manual','Automatic','Reviewed'];
@@ -21,20 +21,24 @@ export function basis(p,r) {
 export function saveEdition(p,r) {
     const facts=basis(p,r),refs=[r.base],decisions=[],creativeEvidence={...p.creativeEvidence};
     let lib=p.creative;
+    const selections=[];
     for(const row of r.rows){
         const {action,category,text,id}=row, fact=facts.find(x=>x.id===id);
         check(!row.conflict && (fact?actions.includes(action):action==='Add'),'Resolve every decision before saving.');
-        if(action==='Preserve')continue;
+        if(action==='Preserve'){selections.push(pin(fact));continue;}
         if(action==='Remove'){decisions.push({target:id,use:null});continue;}
         check(categories.includes(category)&&prose(text),'Enter component text');
         const d={version:1,id:uid('p'),revision:1,name:`${r.name} · ${category}`,category,text};
         if(action==='Adapt')d.base=pin(fact);
         lib=save(lib,d);
         creativeEvidence[pin(d)]={origin:row.authored||r.mode==='Manual'?'Authored':'Adapted',reason:row.reason??''};
-        if(fact)decisions.push({target:id,use:pin(d)});else refs.push(pin(d));
+        if(fact)decisions.push({target:id,use:pin(d)});
+        selections.push(pin(d));
     }
-    const root={version:1,id:uid('p'),revision:1,type:'Character',name:r.name,refs,base:r.base,decisions};
+    const root=includeSelections(lib,{version:1,id:uid('p'),revision:1,type:'Character',name:r.name,refs,base:r.base,decisions},selections);
     lib=save(lib,root);
-    creativeEvidence[pin(root)]={target:r.target,change:r.change,mode:r.mode,decisions:r.rows.map(({id,action,reason})=>({id,action,reason}))};
+    const actual=new Set(resolve(lib,pin(root)).facts.map(pin));
+    check(selections.every(k=>actual.has(k)),'Edition conflicts with selected facts. Review the affected dependencies.');
+    creativeEvidence[pin(root)]={target:r.mode==='Manual'?'':r.target,change:r.change,mode:r.mode,decisions:r.rows.map(({id,action,reason})=>({id,action,reason}))};
     return {...p,creative:lib,creativeEvidence};
 }

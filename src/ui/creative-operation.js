@@ -18,6 +18,10 @@ export function useCreativeOperation({store,env}) {
         try{
             const owner=online?await identify():null;
             guard();check(!online||owner,'Account unavailable. Retry when connected.');
+            if (online) {
+                check(env.creativeOwner,'Account unavailable when Studio started. Reload before continuing.');
+                check(owner===env.creativeOwner,'Account changed. Reload Studio before continuing.');
+            }
             async function send(id,args){
                 guard();
                 const result=await ai.run(id,args);

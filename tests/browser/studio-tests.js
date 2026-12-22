@@ -315,6 +315,12 @@ async function fromPicture(scenario) {
 
 await tick();
 f.ready = true;
+if (location.search.startsWith('?boundaries=')) {
+    const {boundaries}=await import('./composition-boundaries.js');
+    await boundaries({f,store,kit,click,check,$,button,tick},new URLSearchParams(location.search).get('boundaries'));
+    check(!f.unexpected.length&&!f.closed,'Unexpected host request or dismissal');
+    document.title='PASS';
+}
 if (location.search==='?kotone') {
     document.body.className=location.hash==='#light'?'light':'dark';
     const {kotone}=await import('./kotone-tests.js');

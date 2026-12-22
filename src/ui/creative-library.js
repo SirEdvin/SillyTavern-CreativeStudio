@@ -11,13 +11,21 @@ const scopeName = scope => scope==='a'?'Account':'This project';
 const focus = selector => queueMicrotask(()=> (document.querySelector(selector)??document.querySelector('.cs-creative h2'))?.focus());
 const filters = {q:'',type:'Character',tag:''};
 
-function Editor({draft:d,setDraft,items,commit,back}) {
+function Editor({draft:d,setDraft,items,lib,commit,back}) {
     const change=(k,v)=>setDraft({...d,[k]:v});
     const fields=d.type?'type':'category';
-    const choices=(field,title)=>html`<fieldset><legend>${title}</legend>${items.filter(x=>x.id!==d.id).map(x=>{
-        const value=field==='incompatible'?x.id:pin(x), list=d[field]??[];
-        return html`<label><input type="checkbox" checked=${list.includes(value)} onChange=${e=>change(field,e.target.checked?[...list,value]:list.filter(t=>t!==value))}/>${label(x)}</label>`;
-    })}</fieldset>`;
+    function choices(field,title) {
+        const list=d[field]??[], byId=field==='incompatible';
+        const options=new Map(items.filter(x=>x.id!==d.id).map(x=>[byId?x.id:pin(x),label(x)]));
+        for(const value of list) if(!options.has(value)) {
+            try { options.set(value,label(snapshot(lib,value))+' · pinned'); }
+            catch { options.set(value,value+' · unavailable'); }
+        }
+        return html`<fieldset><legend>${title}</legend>${[...options].map(([value,name])=>{
+            const others=list.filter(t=>idOf(t)!==idOf(value));
+            return html`<label key=${value}><input type="checkbox" checked=${list.includes(value)} onChange=${e=>change(field,e.target.checked?[...others,value]:list.filter(t=>t!==value))}/>${name}</label>`;
+        })}</fieldset>`;
+    }
     const submit=e=>{
         e.preventDefault();
         const item={...d,tags:typeof d.tags==='string'?d.tags.split(',').map(s=>s.trim()).filter(Boolean):d.tags??[]};
@@ -43,31 +51,46 @@ export function CreativeLibrary(props) {
     const [busy,setBusy]=useState(false), [error,fail]=useState('');
     const [review,inspect]=useState(null);
     const [dialog,show]=useState(null);
+    const [locked,lockDraft]=useState(false);
     useLeave(env,!!draft||!!review||busy);
     const live=useRef(true), lock=useRef(false), owner=useRef(null);
     const shared=scope==='a', lib=shared?account?.library:project.creative;
     const service=env.storage.creative(identify);
     const key=trail.at(-1), d=lib?.snapshots[key];
     const reset=()=>{visit([]);filterBy(filters);setDraft(null);inspect(null);tell('');fail('');};
-    function invalidate(){reset();show(null);setAccount(null);owner.current=null;fail('Account changed. Reopen Creative Library.');}
+    function invalidate(){reset();show(null);setAccount(null);owner.current=null;lockDraft(false);fail('Account changed. Reload Studio.');}
+    async function verify() {
+        const expected=owner.current;
+        if(!expected)return true;
+        const current=await identify();
+        if(!live.current||owner.current!==expected)return false;
+        if(current===expected)return true;
+        if(current)invalidate();
+        else {
+            lockDraft(true);
+            fail('Account unavailable. Draft retained. Refresh and compare before retrying.');
+        }
+        return false;
+    }
     useEffect(()=>{
-        const verify=async()=>{if(owner.current && await identify()!==owner.current && live.current) invalidate();};
         window.addEventListener('focus',verify);
         return ()=>{live.current=false;window.removeEventListener('focus',verify);};
     },[]);
     async function run(fn){
         if(lock.current)return;
         lock.current=true;setBusy(true);fail('');tell('');
-        try{await fn();}catch(e){if(owner.current&&await identify()!==owner.current)invalidate();else if(live.current)fail(e.message);}
+        try{await fn();}catch(e){if(await verify()&&live.current)fail(e.message);}
         finally{lock.current=false;if(live.current)setBusy(false);}
     }
     async function refresh(){
         const result=await service.read();
-        if(owner.current && result.owner!==owner.current){invalidate();return;}
+        if((owner.current && result.owner!==owner.current)||env.creativeOwner!==result.owner){invalidate();return;}
+        lockDraft(false);
         owner.current=result.owner;setAccount(result);return result;
     }
     function switchScope(to){
         reset();setScope(to);
+        if(to==='p'){owner.current=null;setAccount(null);lockDraft(false);}
         if(to==='a')run(refresh);
     }
     async function commit(next,summary,target=scope){
@@ -136,15 +159,21 @@ export function CreativeLibrary(props) {
         run(async()=>{
             const {kind,target,to,pkg,from}=dialog;
             check(from===lib&&to===(target==='a'?account.library:project.creative),'Library changed. Preview again.');
+            if(shared && !await verify())return;
             if(kind==='Export') downloadBlob(JSON.stringify(pkg),'creative.json','application/json');
             else {
-                if(shared)check(await identify()===owner.current,'Account changed');
                 const next=kind==='Delete'?remove(to,key):kind==='Link'?linkAccount(to,lib,key):install(to,pkg,target,mode);
                 await commit(next,kind+' definition',target);
                 if(kind==='Delete')visit([]);
             }
             show(null);
         });
+    }
+    if(locked)return html`<section class="cs-area-body cs-creative"><p role="alert">${error||'Account unavailable. Refresh to recover your draft.'}</p>${action('Refresh and compare',()=>run(refresh),busy)}</section>`;
+    let usage;
+    if(draft&&d) {
+        try { usage=dependents(lib,d.id).map(label).join(', ')||'none'; }
+        catch(e){ usage='Unknown — '+e.message; }
     }
     const content=d?html`<div>${action(trail.length>1?'Back':'Back to list',back)}
         <h3>${label(d)}</h3><p>${d.text}</p><p>${d.purpose} ${d.guidance} ${d.tags?.join(', ')}</p>
@@ -182,8 +211,8 @@ export function CreativeLibrary(props) {
         ${shared&&action('Refresh and compare',()=>run(refresh),busy)}
         <div role="status">${busy?'Working…':message}</div>
         ${(error||issues.length>0)&&html`<p role="alert">${error||issues.join('; ')}</p>`}
-        ${draft&&d&&html`<p>Editing ${label(d)} · Used by: ${dependents(lib,d.id).map(label).join(', ')||'none'}. Existing pins stay unchanged.</p>`}
-        <fieldset disabled=${busy} class="cs-creative-body">${lib&&(draft?html`<${Editor} draft=${draft} setDraft=${setDraft} items=${items} back=${()=>env.leaveCreative?.()!==false&&setDraft(null)} commit=${item=>run(async()=>{await commit(save(lib,item),'Save definition');visit([pin(item)]);})}/>`:content)}</fieldset>
+        ${draft&&d&&html`<p>Editing ${label(d)} · Used by: ${usage}. Existing pins stay unchanged.</p>`}
+        <fieldset disabled=${busy} class="cs-creative-body">${lib&&(draft?html`<${Editor} draft=${draft} setDraft=${setDraft} items=${items} lib=${lib} back=${()=>env.leaveCreative?.()!==false&&setDraft(null)} commit=${item=>run(async()=>{await commit(save(lib,item),'Save definition');visit([pin(item)]);})}/>`:content)}</fieldset>
         ${dialog&&html`<${Modal} title=${dialog.kind+' · '+scopeName(dialog.target)} onClose=${()=>!busy&&show(null)}>
             <p>${dialog.kind==='Delete'?'Delete only '+label(d):'Selected material and dependencies'} · Used here by: ${[...dialog.affected].join(', ')||'none'}</p>
             ${dialog.pkg.items.map(x=>html`<p>${label(x)} — ${x.text||x.refs.join(', ')}</p>`)}

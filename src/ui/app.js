@@ -345,7 +345,7 @@ function Studio({ store, env, initialRoute, onClose }) {
                 <${Button} small icon="rotate-right" label="Redo" title=${store.canRedo() ? `Redo: ${store.peekRedo()} (Ctrl+Y)` : 'Nothing to redo'} disabled=${!store.canRedo()} onClick=${() => store.redo()} />
                 <//>
                 <button class=${cx('cs-save', `cs-save-${saveState.status}`)} title=${saveState.detail ?? 'Save project'} onClick=${env.saveNow}>${saveState.label}${saveState.status === 'error' && ' · Retry save'}</button>
-                <button class="cs-btn cs-btn-sm cs-inspector-toggle" title="Inspector (Alt+I)" aria-label="Inspector" aria-expanded=${inspectorOpen} onClick=${() => { if (narrow.matches) setLibraryOpen(false); setInspectorOpen(!inspectorOpen); }}><${Icon} name="table-columns" /></button>
+                <button class="cs-btn cs-btn-sm cs-inspector-toggle" title="Inspector (Alt+I)" aria-label=${pending ? `Inspector · ${pending} pending` : 'Inspector'} aria-expanded=${inspectorOpen} onClick=${() => { if (narrow.matches) setLibraryOpen(false); setInspectorOpen(!inspectorOpen); }}><${Icon} name="table-columns" />${pending || ''}</button>
                 <${Button} small icon="xmark" title="Close (Esc)" onClick=${() => env.leaveCreative?.() !== false && onClose()} />
             </div>
         </header>

@@ -1,6 +1,7 @@
 // Ctrl+K command palette: jump to any workshop or artifact, or run a common action.
 import { html, useState, useEffect, useRef, useMemo, Icon, cx } from './kit.js';
 import { artifactName } from '../core/project.js';
+import { inventory } from '../core/creative-review.js';
 
 const TYPE_META = {
     characters: { icon: 'user', label: 'Character' },
@@ -49,7 +50,7 @@ export function Palette({ project, areas, onClose, onPick }) {
             { kind: 'action', id: 'redo', icon: 'rotate-right', title: 'Redo', sub: 'Ctrl+Y' },
             { kind: 'action', id: 'save', icon: 'floppy-disk', title: 'Save now', sub: 'Ctrl+S' },
             { kind: 'action', id: 'snapshot', icon: 'camera', title: 'Take snapshot', sub: 'Inspector → Snapshots' },
-            { kind: 'action', id: 'proposals', icon: 'wand-magic-sparkles', title: 'Review AI proposals', sub: `${project.proposals.filter(p => p.status === 'pending').length} pending` },
+            { kind: 'action', id: 'proposals', icon: 'wand-magic-sparkles', title: 'Review decisions', sub: `${inventory(project).total} pending` },
             { kind: 'action', id: 'inspector', icon: 'table-columns', title: 'Toggle inspector', sub: 'Alt+I' },
         ];
         if (!q.trim()) return all.slice(0, 60);

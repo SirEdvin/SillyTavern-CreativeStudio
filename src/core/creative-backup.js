@@ -1,11 +1,11 @@
-import {emptyLibrary,snapshot,check,keys,prose,categories} from './creative.js';
+import {emptyLibrary,snapshot,check,keys,prose,categories,resolve,pin,maxReviewRows} from './creative.js';
 import {basis,actions,changes,modes} from './adaptation.js';
 import {verifySource,passages,destinations,origins} from './extraction.js';
 
 // Validate against the original project, never the ID assigned to an imported copy.
 function validReview(p,r){
     try {
-        check(r.projectId===p.id&&prose(r.name,200)&&Array.isArray(r.rows)&&r.rows.length<=256,'Invalid owner or rows');
+        check(r.projectId===p.id&&prose(r.name,60000)&&Array.isArray(r.rows)&&r.rows.length<=maxReviewRows,'Invalid owner or rows');
         const common=['kind','owner','name','projectId','rows'];
         if(r.kind==='adaptation'){
             keys(r,[...common,'base','target','mode','change']);
@@ -41,12 +41,25 @@ export function isolateCreative(p,id=p.id){
         }
         const local=Object.keys(old.snapshots??{}).filter(k=>Object.hasOwn(lib.heads,k.split(':')[0]));
         const todo=[...local,...Object.values(lib.heads),...p.characters.map(c=>c.edition),...(p.generationRuns??[]).map(r=>r.state?.writing?.edition)];
+        const visited=new Set();
         while(todo.length){
             const k=todo.pop();
-            if(typeof k!=='string'||lib.snapshots[k])continue;
+            if(typeof k!=='string'||visited.has(k))continue;
+            visited.add(k);
             let d;
             try{d=snapshot(old,k);}catch{continue;}
             lib.snapshots[k]=d;
+            if (k.startsWith('a_')) {
+                // Older links may carry excluded branches. Keep only the
+                // accepted closure and the immediate comparison basis.
+                try {
+                    for (const node of resolve(old,k).nodes) {
+                        lib.snapshots[pin(node)]=node;
+                        if(node.category&&node.base&&old.snapshots[node.base])lib.snapshots[node.base]=snapshot(old,node.base);
+                    }
+                } catch { /* Leave a damaged link disconnected, not substituted. */ }
+                continue;
+            }
             todo.push(...d.refs??[],...d.requires??[],...d.decisions?.map(row=>row.use)??[],d.base);
         }
     }

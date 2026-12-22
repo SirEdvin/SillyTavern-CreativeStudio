@@ -13,6 +13,7 @@ test('one decision per owner; notices do not count and consumed reviews stay con
     const extraction={projectId:p.id,kind:'extraction',owner:c.id};
     setReview(store,undefined,extraction);
     setReview(store,undefined,{projectId:p.id,kind:'adaptation',owner:'p_base'});
+    assert.throws(()=>setReview(store,extraction,{...extraction,rows:Array(2049).fill({})}),/2048/);
     const revised={...extraction,revision:2};
     setReview(store,extraction,revised);
     assert.equal(inventory(store.get()).total,4);
