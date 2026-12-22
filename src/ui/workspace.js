@@ -12,6 +12,7 @@ import { RegexArea } from './areas/regex.js';
 import { ScriptsArea } from './areas/scripts.js';
 import { PlaytestArea } from './areas/playtest.js';
 import { Inspector } from './inspector.js';
+import { CreativeLibrary } from './creative-library.js';
 import { newPresetArtifact } from './areas/prompts.js';
 import { newRegexArtifact } from './areas/regex.js';
 import { newQrSetArtifact } from './areas/scripts.js';
@@ -102,6 +103,7 @@ export function Workspace(props) {
             ${area === 'scripts' && html`<${ScriptsArea} ...${areaProps} />`}
             ${area === 'playtest' && html`<${PlaytestArea} ...${areaProps} />`}
             ${area === 'media' && html`<${PicturesArea} ...${areaProps} />`}
+            ${area === 'creative' && html`<${CreativeLibrary} ...${areaProps} />`}
         </main>
         ${inspectorOpen ? html`<${Inspector} ...${areaProps} />` : html`<nav class="cs-rail" aria-label="Inspector">
             <button class="cs-rail-btn" title="AI proposals" onClick=${() => props.openInspectorAt('proposals')}><${Icon} name="wand-magic-sparkles" />${props.pending > 0 && html`<${Badge} kind="accent">${props.pending}</${Badge}>`}</button>

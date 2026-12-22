@@ -109,6 +109,7 @@ export function beginOpen(store, env, guard = () => {}) {
                 if (choice === 'retry') continue;
                 if (choice !== 'discard' && !(local && choice === 'local')) return false;
             }
+            if (env.leaveCreative?.() === false) return false;
             id = next.id;
             store.reset(next);
             await env.saveNow();

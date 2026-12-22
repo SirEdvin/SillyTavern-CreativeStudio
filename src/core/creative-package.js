@@ -1,6 +1,20 @@
 import { uid } from './bytes.js';
 import { check, keys, idOf, pin, snapshot, resolve, emptyLibrary, save, validate } from './creative.js';
 
+// Store only the chosen closure, never the account catalog or its discovery pointers.
+export function linkAccount(lib, account, key) {
+    const root=snapshot(account,key);
+    const snapshots={...lib.snapshots};
+    const copy=k=>{
+        if(snapshots[k]) return;
+        const d=snapshot(account,k);
+        snapshots[k]=d;
+        for(const child of [...d.refs??[],...d.requires??[],...d.decisions?.map(r=>r.use).filter(Boolean)??[],d.base].filter(Boolean)) copy(child);
+    };
+    copy(key);
+    return save({...lib,snapshots},{version:1,id:uid('p'),revision:1,name:root.name,type:root.type??'Custom',refs:[key]});
+}
+
 export const entries = lib => Object.values(lib.heads).map(k=>snapshot(lib,k));
 export const dependents = (lib,id) => entries(lib).filter(d=>d.id!==id && resolve(lib,pin(d)).paths[id]);
 export function remove(lib,key) {

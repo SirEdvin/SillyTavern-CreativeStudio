@@ -4,6 +4,8 @@ Open Creative Studio with the feather in SillyTavern’s top bar, or **Ctrl+Shif
 
 ## Choose a starting point on Home
 
+For reusable identities open **Advanced tools → Creative Library** (also in Find and Help). Start in **This project**. Character Profiles controls writing methodology; World edits lorebooks and Project items lists the current project’s artifacts.
+
 - **Import a card** opens a PNG, CHARX or JSON character file. Dropping a card on the studio works too.
 - **From SillyTavern** brings a copy of an existing character, its world information and expressions into your project.
 - **Write a character** starts a blank character you can fill in yourself.

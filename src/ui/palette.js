@@ -40,7 +40,7 @@ export function Palette({ project, areas, onClose, onPick }) {
     }, []);
     const items = useMemo(() => {
         const all = [
-            ...areas.map(a => ({ kind: 'area', id: a.id, icon: a.icon, title: a.label, sub: a.id === 'project' ? 'Generate with AI · Project checks · Alt+1' : `Workshop · Alt+${a.key}` })),
+            ...areas.map(a => ({ kind: 'area', id: a.id, icon: a.icon, title: a.label, sub: a.id === 'project' ? 'Generate with AI · Project checks · Alt+1' : a.key ? `Workshop · Alt+${a.key}` : 'Advanced workshop' })),
             ...Object.entries(TYPE_META).flatMap(([type, m]) => project[type].map(a => ({ kind: 'artifact', type, id: a.id, icon: m.icon, title: artifactName(type, a), sub: type === 'characters' ? 'Character · Pictures · World · Export & use' : m.label }))),
             { kind: 'action', id: 'import-card', icon: 'file-import', title: 'Import a character card…', sub: 'PNG, CHARX or JSON' },
             { kind: 'action', id: 'pull', icon: 'user-plus', title: 'Bring in a SillyTavern character…', sub: 'with its lorebook and sprites' },
