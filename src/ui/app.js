@@ -11,6 +11,7 @@ import { isHandsFree } from './proposals.js';
 import { AiSetup } from './providers-panel.js';
 import { StCharacterPicker, pulledSummary, openPullPicker } from './st-pull.js';
 import { pullStCharacter, characterFromSt } from '../st/st-pull.js';
+import { AuthoringLibrary } from './authoring-library.js';
 import { PromptSettings, ContentPill } from './prompt-settings.js';
 import { CARD_FILES, beginOpen, importAnyFile, openCardImport, dragDecision } from './importer.js';
 import { Guide } from './guide.js';
@@ -81,6 +82,7 @@ function Studio({ store, env, initialRoute, onClose }) {
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [aiSetupOpen, setAiSetupOpen] = useState(false);
     const [pullOpen, setPullOpen] = useState(false);
+    const [writersOpen, setWritersOpen] = useState(false);
     const [promptsOpen, setPromptsOpen] = useState(false);
     const [guideOpen, setGuideOpen] = useState(false);
     const narrow = useMemo(() => matchMedia('(max-width: 800px)'), []);
@@ -158,8 +160,13 @@ function Studio({ store, env, initialRoute, onClose }) {
     }, []);
     useEffect(() => {
         const open = () => setPromptsOpen(true);
+        const writers = () => setWritersOpen(true);
         globalThis.addEventListener('cs-prompt-settings', open);
-        return () => globalThis.removeEventListener('cs-prompt-settings', open);
+        globalThis.addEventListener('cs-authoring-library', writers);
+        return () => {
+            globalThis.removeEventListener('cs-prompt-settings', open);
+            globalThis.removeEventListener('cs-authoring-library', writers);
+        };
     }, []);
 
     // Cards come in from Import card… (buttons, menus, Ctrl+K) or by dropping files on the studio; the new character opens.
@@ -316,7 +323,7 @@ function Studio({ store, env, initialRoute, onClose }) {
     return html`<div class="cs-studio" onKeyDown=${onKey} tabIndex="-1" role="application" aria-label="Creative Studio"
         onDragEnter=${onDragOver} onDragOver=${onDragOver} onDragLeave=${onDragLeave} onDrop=${onDrop}>
         <header class="cs-topbar">
-            <div class="cs-brand" title="Creative Studio 1.13.2"><${Icon} name="feather-pointed" /> Creative Studio <small class="cs-muted">1.13.2</small></div>
+            <div class="cs-brand" title="Creative Studio 1.14.0"><${Icon} name="feather-pointed" /> Creative Studio <small class="cs-muted">1.14.0</small></div>
             <${ProjectSwitcher} store=${store} env=${env} project=${project} />
             <div class="cs-spacer"></div>
             <div class="cs-topbar-right">
@@ -349,6 +356,7 @@ function Studio({ store, env, initialRoute, onClose }) {
                 <${Flyout} label="Advanced tools" icon="sliders" buttonClass=${cx('cs-area', advanced && 'active')}
                     trigger=${advanced ? `Advanced tools · ${advanced.label}` : 'Advanced tools'} menuClass="cs-advanced-nav">
                     ${AREAS.filter(a => a.advanced).map(a => html`<button class="cs-area" onClick=${() => goArea(a.id)} aria-current=${area === a.id ? 'page' : undefined}><${Icon} name=${a.icon} />${a.label}</button>`)}
+                    <${Button} small icon="book" label="Character Profiles" onClick=${() => setWritersOpen(true)} />
                     <${Button} small icon="scroll" label="AI instructions" onClick=${() => setPromptsOpen(true)} />
                 <//>
             </nav>
@@ -379,6 +387,7 @@ function Studio({ store, env, initialRoute, onClose }) {
             else if (i.id === 'prompts') setPromptsOpen(true);
         }} />`}
         ${pullOpen && html`<${StCharacterPicker} store=${store} env=${env} project=${project} onClose=${() => setPullOpen(false)} onDone=${showPulled} />`}
+        ${writersOpen && html`<${AuthoringLibrary} project=${project} onClose=${() => setWritersOpen(false)} />`}
         ${promptsOpen && html`<${PromptSettings} store=${store} env=${env} project=${project} onClose=${() => setPromptsOpen(false)} />`}
         ${aiSetupOpen && html`<${AiSetup} store=${store} env=${env} project=${project} onClose=${() => setAiSetupOpen(false)} />`}
         ${guideOpen && html`<${Guide} project=${project} selection=${selection} onClose=${() => setGuideOpen(false)} />`}

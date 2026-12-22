@@ -53,10 +53,9 @@ The resulting character's **Remix · word counts** panel shows live counts and e
 its writing fields also carries those minimums and locked facts into later edits. Review the model's prose for
 consistency; automatic age checks catch explicit numeric age conflicts, not every possible semantic contradiction.
 
-Dialogue generation now asks for natural variation within and between both speakers' messages: speech alone,
-action alone, speech/action/more speech, and other scene-driven mixtures without a fixed rotation. Existing
-examples are preserved; use **Voice → Ask AI → Rewrite** to regenerate them with the new guidance. These directions
-can be edited or reset under **AI instructions → Natural, varied example dialogue**.
+Choose **Character profile** on **Write** or when generating. **Advanced tools → Character Profiles** lets you
+duplicate a writer, tune dialogue under **Guidance by fields → mes_example**, or start with no shared modules.
+Existing examples stay intact until you change them. Use **Voice → Ask AI → Rewrite** to draft a replacement.
 
 ## Make the character yours
 

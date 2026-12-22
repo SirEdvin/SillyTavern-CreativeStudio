@@ -9,6 +9,7 @@ import { createProject, newCharacter, newLorebookArtifact, migrateProject } from
 const p = createProject(), kit = newCharacter('Kit'), twin = newCharacter('Kit');
 kit.card.data.description = 'She survived a shipwreck with her sister. She fears deep water.';
 kit.card.data.first_mes = 'Good morning.';
+kit.authoring = {id:'profile:studio-living'};
 p.characters.push(kit, twin);
 p.lorebooks.push(newLorebookArtifact('Grey Shoals'), newLorebookArtifact('Home'));
 kit.links.lorebooks = p.lorebooks.map(b => b.id);
@@ -54,6 +55,7 @@ async function send(message) {
 }
 async function review() {
     await send('Tighten Description');
+    check(calls[0][0].content.includes('independent interests'), 'Adjustment lost assigned guidance');
     check(store.get().characters[0].card.data.description.includes('shipwreck'), 'Hands-free applied a preview');
     check(!store.get().proposals.length && root.querySelectorAll('.cs-adjust-pair').length === 1, 'Expected one private preview');
     for (const name of ['Apply changes', 'Discard']) {

@@ -133,6 +133,7 @@ details when you need them, then use **Export & use** to download a card or send
 | Browse or clean up project images | **Pictures → Project picture library** shows every character's images; normal **Pictures** stays with the character you are working on |
 | Edit a lorebook | **World** |
 | Edit presets, regex or STscript | **Advanced tools → Writing presets**, **Text cleanup** (regex), or **Quick Replies** (includes STscript) |
+| Choose how Studio writes a character | **Character Profiles** in Advanced tools; select a writer in the generator or on an existing character. |
 | Edit the studio's AI instructions | **Advanced tools → AI instructions** |
 | Try a character before exporting | **Try a conversation**; select a character and connection, then **Start conversation** |
 
@@ -235,6 +236,30 @@ directions in the checked fields or the ordinary edit instruction while keeping 
 It applies to example dialogue, first messages, alternate openings and dialogue drafted by **Build the rest for me**.
 Both **Structured** and **Raw text** expose the same AI controls. Context choices and voice direction are Studio
 preferences; the generated card text exports normally without adding nonstandard fields to the V2/V3 card.
+
+### Character Profiles
+
+An authoring profile guides Studio’s writing. It is not a chat preset (how you play) or a Connection Manager profile (where a request goes). Changing it leaves your card, live chat, image settings and connection alone.
+
+- **General Character** follows the brief. **SFW — Short Encounter** plans a focused social meeting; **SFW — Living Character** develops independent interests and shared history. SFW narrows writing even in an Adult project.
+- **NSFW — Short Encounter** explores attraction and boundaries. **NSFW — Challenge Encounter** adds counterplay and outcomes. **NSFW — Living Character** balances everyday and intimate life. These require adults and an explicit **Adult** project level under **AI instructions**. Selecting one never raises the level for you.
+- **Adventure Encounter** gives an obstacle multiple solutions. **Adventure Companion** has goals after the quest. **Game Master** creates a narrator with several actors and world rules.
+
+Cards without an assignment use **General Character** (or **Game Master** for narrators). Existing character instructions instead become one editable **Legacy Custom** profile on upgrade. Deleting it is permanent; original instructions remain for old runs and unrelated tools. A missing assigned ID needs an explicit replacement or library import before writing with AI. Manual editing and exports still work. Renaming or editing a writer affects future requests, never existing prose.
+
+The automatic concept step also makes a private blueprint. The original brief stays separate from the model’s premise. Card, opening, linked lore and critique requests can use these notes until you change the card, assignment, answers or writing method. Restricted edits omit inseparable history. If a pending run’s inputs change, keep its completed work and start a fresh run. Old runs finish with their original instructions.
+
+In **Advanced tools → Character Profiles**, choose **New profile** for a blank writer. Link modules in order or leave them out; local direction wins. Or inspect a built-in and **Duplicate** it. Copies keep shared links. To fork a link, duplicate the module, then unlink the old one and link your copy. Changes affect all named dependents.
+
+**Export** saves a JSON definition with its linked modules. **Export collection** uses the filtered list. Review packages of up to 1 MB before installing. Identical dependencies are reused; conflicting definitions get separate copies unless you explicitly update a custom item and its listed dependents. Built-in roots always copy. Packages do not include private work. Project ZIPs contain private answers and plans, not library definitions; move those separately.
+
+Under **Creation controls**, add a toggle, then a short text control. Set **Show when** to that toggle and **Equals** to Yes. Hidden answers stay private and are not required. Override or hide a linked default on a profile without editing the shared module. Expand options under the picker to answer; each character remembers its own choices.
+
+In **Knowledge and examples**, limit a group by stage and field. **always** includes everything, **manual** uses only checked entries, **keyword** matches literal text without case sensitivity, and **random** or **weighted** draws distinct entries up to your count. A larger positive weight makes an entry more likely. A run reuses its draws. Examples illustrate style, not facts. **Test a writing request locally** shows the instructions, context and schema without sending anything.
+
+Allow up to 256 entries per group and 16,000 characters per entry. Selected groups must fit 12,000 characters each including labels, all guidance 32,000, and the prepared system, user text and JSON schema together 60,000. Reduce the named contribution rather than relying on truncation.
+
+The chosen writer guides ideas, card drafts, writing from a picture, remix results, field edits, opening generation, **Adjust with AI**, **Build the rest for me**, and **Invent 3** test scenarios. **Critique & fix** reads the actual openings, voice direction and linked lore. Fixes to existing cards wait for review; unsupported list edits stay notes. Only a new card’s automatic polish can apply eligible fixes directly. Picture generation, simulated replies, live chats and chat presets do not receive the profile.
 
 ### Your instructions, your rating
 
@@ -593,8 +618,7 @@ Use <b>Delete</b> beside its name in the project sidebar or workshop list. The e
 <summary><b>I have zero ideas. Does it still work?</b></summary>
 <br />
 Open <b>Home → Generate with AI</b>, choose what to create, leave the idea box empty and press <b>Surprise me</b>.
-The optional dials under <b>Customize tone &amp; steps</b> (genre, tone, rating,
-point of view, card type) nudge it without asking you to write anything.
+The optional dials under <b>Customize tone &amp; steps</b> (genre, tone, point of view, reply length) nudge it without asking you to write anything.
 </details>
 
 <details>

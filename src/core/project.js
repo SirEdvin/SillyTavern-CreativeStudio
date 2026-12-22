@@ -253,6 +253,23 @@ export function isUntouchedBlank(c, project = null) {
 
 export const newLorebookArtifact = name => ({ id: uid('lb'), name, data: { entries: {} }, origin: { kind: 'new' } });
 
+// Only new creations use the project picker. Existing cards never inherit another card’s answers.
+export function authoringFor(ch, map, project) {
+    const id = ch?.authoring?.id || (!ch && project?.lastAuthoringId) || (map.has('profile:legacy') ? 'profile:legacy'
+        : ch?.kind === 'scenario' ? 'profile:studio-gm' : 'profile:studio-general');
+    return { ...ch?.authoring?.byProfile?.[id], id };
+}
+
+export function assigned(ch, { id, values = {}, manual = {} }) {
+    return { ...ch, authoring:{ id, byProfile:{ ...ch.authoring?.byProfile, [id]:{ values, manual } } } };
+}
+
+export function setAuthoring(project, characterId, assignment) {
+    const ch = findArtifact(project,'characters',characterId);
+    if (!ch) throw new Error('Character no longer available.');
+    return editArtifactField(project,'characters',characterId,'authoring',assigned(ch,assignment).authoring,{summary:'Character profile'});
+}
+
 /** New character artifact wrapper. */
 export function newCharacter(name = 'New character', card = null, extras = {}) {
     return {

@@ -82,3 +82,14 @@ window.runPortraitTests=async({scenario='dual'}={})=>{
     }
     return ['PASS '+scenario+': first portrait without reference; selected reference respected; explicit opt-out; exact prompt saved'];
 };
+
+export function verifyPortraitWriter(requests, character) {
+    assert(character.authoring.id === 'profile:studio-living','result profile');
+    const request = requests[0];
+    for (const payload of requests) {
+        assert(payload.model === 'deepseek-flash' && payload.chat_completion_source === 'deepseek', 'portrait repair route changed');
+        assert(JSON.stringify(payload.messages.slice(0,2)) === JSON.stringify(request.messages), 'changed image or writer');
+    }
+    assert(request.messages[0].content.includes('independent interests'), 'missing portrait writing direction');
+    assert(Object.keys(request.json_schema.value.properties).join() === 'name,description','portrait output expanded');
+}

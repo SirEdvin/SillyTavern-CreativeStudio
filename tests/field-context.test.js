@@ -149,3 +149,51 @@ test('developing an existing character carries its priority voice into card draf
         if (stepId === 'greetings') assert.ok(!user.includes(ch.card.data.description));
     }
 });
+
+import { registry } from '../src/ai/authoring-library.js';
+import { resolveAuthoring, compatiblePlan, planBasis } from '../src/ai/authoring-context.js';
+test('unchecked facts cannot return via private planning or keyword selection',()=>{
+    const p={id:'profile:test',name:'Test',version:1,groups:[{kind:'knowledge',strategy:'keyword',name:'Facts',key:'g',entries:[{key:'f',keywords:['water'],text:'private trigger'}]}]};
+    const writer=resolveAuthoring(registry([p]),p,'mature');
+    const ch=newCharacter('Mira');ch.card.data.description='water';
+    ch.plan={basis:planBasis(ch,writer),brief:'water',sections:{x:'water'}};
+    assert.ok(compatiblePlan(ch,writer));
+    const args={field:'first_mes',contextFields:['name'],writer,card:ch.card};
+    const plan=compatiblePlan(ch,writer,args);
+    assert.ok(!plan);assert.doesNotMatch(JSON.stringify(buildTask('character.rewrite-field',{...args,plan})),/water|private trigger/);
+});
+
+import { prepareTask, validateWritingResult } from '../src/ai/tasks.js';
+test('standalone edits scope guidance and enforce usable variants and opening counts',()=>{
+    const p={id:'profile:test',name:'Test',version:1,openings:2,fields:{description:'PRIVATE DESCRIPTION RULE',first_mes:'FIRST RULE'},
+        stages:{greetings:'Vary the starting location', 'extend-field':'ADD RULE'}};
+    const writer=resolveAuthoring(registry([p]),p,'mature');
+    const card=newCharacter('Mira').card;
+    Object.assign(card.data,{first_mes:'Old start',alternate_greetings:['Existing']});
+    const a={writer,card,contextFields:['name'],field:'first_mes',voiceDirection:'Speaks in prime numbers'};
+    const add=prepareTask('character.extend-field',a);
+    assert.match(add.system,/ADD RULE[\s\S]*FIRST RULE[\s\S]*prime numbers/);
+    assert.doesNotMatch(add.system,/PRIVATE DESCRIPTION RULE/);
+    assert.match(add.user,/Old start[\s\S]*only the new text/);
+    const variants=prepareTask('character.rewrite-field',{...a,count:3});
+    assert.match(variants.user,/3 variants/);
+    assert.throws(()=>validateWritingResult('character.rewrite-field',{...a,count:3},{variants:[{text:'Only one'}]}),/3/);
+    const openings={...a,field:'alternate_greetings'};
+    const r=prepareTask('character.greetings',openings);
+    assert.match(r.system,/Vary the starting location/); assert.doesNotMatch(r.system,/FIRST RULE/);
+    assert.match(r.user,/Existing[\s\S]*Write 2 greetings/);
+    assert.equal(r.schema.properties.greetings.maxItems,2);
+    for (const greetings of [[{text:'one'}],[{text:'one'},{text:' '}],[{text:'one'},{text:'two',group_only:'false'}]])
+        assert.throws(()=>validateWritingResult('character.greetings',openings,{greetings}),/2 complete/);
+});
+
+test('keyword cues come from permitted facts, not digest labels, metadata or later fields',()=>{
+    const p={id:'profile:cues',version:1,name:'Cues',groups:[{kind:'knowledge',strategy:'keyword',name:'Facts',key:'g',
+        entries:['Description','private','harbor'].map((key,i)=>({key:'cue'+i,keywords:[key],text:'match'+i}))}]};
+    const writer=resolveAuthoring(registry([p]),p,'mature');
+    const card=newCharacter('Mira').card;
+    Object.assign(card.data,{description:'Harbor',scenario:'private'});
+    assert.doesNotMatch(prepareTask('project.premise',{writer,idea:'Mira'}).system,/match0/);
+    const req=prepareTask('character.rewrite-field',{writer,card,field:'personality',contextFields:['description','scenario']});
+    assert.match(req.system,/match2/);assert.doesNotMatch(req.system,/match1/);
+});
