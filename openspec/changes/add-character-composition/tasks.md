@@ -48,8 +48,8 @@ Use `npm run test` for the Node suite. For browser checks throughout, start `npm
 
 ## 7. Backup, restore and independent publishing
 
-- [ ] 7.1 Extend `src/core/bundle.js`, `src/ui/importer.js` and backup disclosure for private state and owned pending reviews. In `tests/importer.test.js` restore two namesakes into a copied project with no account definitions. Verify original owner validation, correct remapping, disconnected usable pins, explicit reconnect or detach, rejected orphan reviews and no account writes. Exercise incomplete snapshots with continued standalone card use.
-- [ ] 7.2 Verify `cardForSt`, individual export, project bundle and live payload preparation with distinct private markers. Test native JSON, PNG and CHARX where supported, World Info, manifest, installation instructions and profile/creative packages. Re-import namesakes independently with correct legitimate assets and no hidden metadata, automatic source links or publication. Document private versus shareable files and rollback limits in `README.md`.
+- [x] 7.1 Extend `src/core/bundle.js`, `src/ui/importer.js` and backup disclosure for private state and owned pending reviews. In `tests/importer.test.js` restore two namesakes into a copied project with no account definitions. Verify original owner validation, correct remapping, disconnected usable pins, explicit reconnect or detach, rejected orphan reviews and no account writes. Exercise incomplete snapshots with continued standalone card use.
+- [x] 7.2 Verify `cardForSt`, individual export, project bundle and live payload preparation with distinct private markers. Test native JSON, PNG and CHARX where supported, World Info, manifest, installation instructions and profile/creative packages. Re-import namesakes independently with correct legitimate assets and no hidden metadata, automatic source links or publication. Document private versus shareable files and rollback limits in `README.md`.
 
 ## 8. Full-shell consistency and end-to-end acceptance
 

@@ -116,6 +116,60 @@ test('cancelled project file preserves selection content and Undo; incoming fail
     assert.equal(env.toasts.length, 0);
 });
 
+test('private restore rebinds only valid decisions and keeps disconnected editions independent', async () => {
+    const { buildBundle } = await import('../src/core/bundle.js');
+    const { zipSync } = await import('../vendor/fflate.mjs');
+    const { save, pin, decide, resolve, emptyLibrary } = await import('../src/core/creative.js');
+    const { linkAccount } = await import('../src/core/creative-package.js');
+    const { adaptation, saveEdition } = await import('../src/core/adaptation.js');
+    const { sourceRevision, approveExtraction } = await import('../src/core/extraction.js');
+    const a = newCharacter('Same'), b = newCharacter('Same');
+    a.card.data.description = 'Brews tea'; b.card.data.description = 'Cooks';
+    const p = { ...createProject('Old'), characters: [a,b] };
+    const voice = {version:1,id:'a_call',revision:1,category:'Voice',name:'Call',text:'Chirp'};
+    const species = {...voice,id:'a_type',type:'Species',refs:[pin(voice)]};
+    delete species.category; delete species.text;
+    const account = save(save(emptyLibrary(),voice),species);
+    p.creative = linkAccount(p.creative,account,pin(species));
+    const roots = ['p_a','p_b'].map(id=>({id,revision:1,version:1,type:'Character',name:'Same',refs:Object.values(p.creative.heads)}));
+    for (const root of roots) p.creative = save(p.creative,root);
+    [a.edition,b.edition] = roots.map(pin);
+    const extraction = {kind:'extraction',owner:a.id,projectId:p.id,revision:sourceRevision(a),name:'A',rows:[{
+        id:'p_tea',category:'Preferences',text:'Tea',destination:'Identity',evidence:[{key:'description',quote:'tea',origin:'Explicit'}]}]};
+    const plan = adaptation(p,'p_b','Species','Manual');
+    p.creativeReviews = [extraction,plan,{...extraction,owner:'missing'},{...extraction,owner:b.id,projectId:'other'}, {...plan,owner:'p_a'}];
+    p.creative.snapshots.unrelated = {text:'UNRELATED'};
+    const before = JSON.stringify(p), env = fakeEnv();
+    env.storage.creative = () => assert.fail('Unexpected account access');
+    env.storage.listProjects = async () => [{id:p.id}];
+    const store = createStore(createProject('Empty'));
+    const files = buildBundle(p).files;
+    assert.doesNotMatch(new TextDecoder().decode(files['project.studio.json']),/UNRELATED/);
+    await importAnyFile(store,env,new File([zipSync(files)],'private.zip'));
+    const copy = store.get();
+    assert.notEqual(copy.id,p.id);
+    assert.deepEqual(copy.creativeReviews,[extraction,plan].map(r=>({...r,projectId:copy.id})));
+    assert.ok(approveExtraction(copy,copy.creativeReviews[0]).creative.heads.p_tea);
+    assert.ok(saveEdition(copy,copy.creativeReviews[1]));
+    assert.deepEqual(copy.characters.map(c=>c.edition),roots.map(pin));
+    assert.equal(copy.creative.heads[voice.id],undefined);
+    for(const c of copy.characters)assert.deepEqual(resolve(copy.creative,c.edition).facts,[voice]);
+    const detached = decide(copy.creative,a.edition,voice,undefined,'detach');
+    assert.match(resolve(detached,detached.heads.p_a).facts[0].id,/^p_/);
+    assert.equal(JSON.stringify(p),before);
+    for(const corrupt of [true,false]){
+        const damaged = structuredClone(p);
+        if(corrupt)damaged.creative.snapshots[pin(voice)].text='Wrong';
+        else delete damaged.creative.snapshots[pin(voice)];
+        await importAnyFile(store,env,new File([JSON.stringify(damaged)],'broken.json'));
+        const opened = store.get();
+        assert.throws(()=>resolve(opened.creative,a.edition),/a_call/);
+        assert.deepEqual(opened.creativeReviews.map(r=>r.owner),[a.id]);
+        opened.characters[0].card.data.description='Still playable';
+        assert.ok(buildBundle(opened).files['characters/Same.png']);
+    }
+});
+
 test('ZIP and JSON collisions restore only uniquely owned chats; approval stays in the reloaded copy', async () => {
     const { adjustmentChat, withAdjustment, migrateProject, newLorebookArtifact } = await import('../src/core/project.js');
     const { captureAdjustment, reviseAdjustment, applyAdjustment } = await import('../src/core/character-adjustment.js');

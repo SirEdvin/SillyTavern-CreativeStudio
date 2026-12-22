@@ -1,7 +1,7 @@
 import { html, useState, useRef, useEffect, Button, Modal, downloadBlob } from './kit.js';
 import { uid } from '../core/bytes.js';
 import { categories, types, check, pin, snapshot, resolve, save, idOf, compare, decide } from '../core/creative.js';
-import { linkAccount, pack, install, dependents, remove } from '../core/creative-package.js';
+import { linkAccount, withAccountSnapshot, pack, install, dependents, remove } from '../core/creative-package.js';
 import { logHistory, now } from '../core/project.js';
 import { identify, label, action, input, useLeave } from './creative-controls.js';
 export function projectEdit(store,creative,summary) {
@@ -99,9 +99,24 @@ export function CreativeLibrary(props) {
         const change=compare(lib,fact);
         inspect({fact,change,head:lib.heads[idOf(fact.base??pin(fact))],key,text:fact.text});
     });
+    const reconnect=()=>run(async()=>{
+        const {fact}=review, accepted=fact.base??pin(fact), id=idOf(accepted);
+        const source=(await refresh())?.library, head=source?.heads[id];
+        check(head&&source.snapshots[accepted],'Matching Account history unavailable. Keep or detach the local revision.');
+        const after=snapshot(source,head);
+        inspect({...review,remote:true,head,change:{available:true,before:snapshot(lib,accepted),after}});
+    });
     const choose=mode=>run(async()=>{
         const {key:root,fact,head,text,replacement}=review;
-        const next=decide(lib,root,fact,head,mode,mode==='replace'?replacement:text);
+        let basis=lib;
+        if(review.remote&&['accept','reconcile'].includes(mode)){
+            const source=(await refresh())?.library;
+            check(source?.heads[idOf(head)]===head,'Account changed. Compare again.');
+            basis=withAccountSnapshot(lib,source,head);
+            basis.heads={...lib.heads,[idOf(head)]:head};
+        }
+        const next=decide(basis,root,fact,basis===lib&&review.remote?undefined:head,mode,mode==='replace'?replacement:text);
+        if(basis!==lib)delete next.heads[idOf(head)];
         if(next!==lib) await commit(next,'Revise composition');
         inspect(null);visit([next.heads[idOf(root)]]);
     });
@@ -148,7 +163,7 @@ export function CreativeLibrary(props) {
         ${graph&&d.type&&html`<h3>Effective content & sources</h3>${graph.nodes.slice(1).map(x=>{
             const source=x.base??pin(x), head=lib.heads[idOf(source)];
             return html`<article>${link(x)}<p>${x.text}</p>${graph.paths[x.id].map(p=>html`<small>${p}</small>`)}
-                ${editable&&x.category&&action(`${!head?'Source unavailable':head!==source?'Update available':'Review reuse'} · ${x.name} (${x.id})`,()=>examine(x))}</article>`;
+                ${editable&&x.category&&action(`${!head?(source.startsWith('a_')?'Disconnected Account':'Source unavailable'):head!==source?'Update available':'Review reuse'} · ${x.name} (${x.id})`,()=>examine(x))}</article>`;
         })}`}
         <details><summary>References and revisions</summary>
             ${items.filter(x=>!x.base&&[...x.refs??[],...x.requires??[]].some(k=>idOf(k)===d.id)).map(link)}
@@ -180,6 +195,7 @@ export function CreativeLibrary(props) {
         <//>`}
         ${review&&html`<${Modal} title=${'Review reuse · '+scopeName(scope)+' · '+d?.name} onClose=${()=>inspect(null)}>
             <p>${label(review.fact)} · Current: ${review.fact.text}</p>
+            ${!shared&&!review.head&&(review.fact.base??pin(review.fact)).startsWith('a_')&&action('Reconnect and compare Account',reconnect,busy)}
             ${review.change&&html`<p>Accepted source: ${review.change.before.text}</p><p>New source: ${review.change.after?.text??'Unavailable — accepted snapshot retained'}</p>`}
             <p>These choices affect only this composition, not existing cards.</p>
             ${action('Keep revision',()=>choose('keep'))}${action('Detach',()=>choose('detach'))}${action('Exclude',()=>choose('exclude'))}

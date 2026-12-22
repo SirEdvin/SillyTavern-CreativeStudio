@@ -432,6 +432,12 @@ Open **Advanced tools → Creative Library**, Find or Help. This project saves w
 
 A **component** is one reusable piece of writing, such as a voice, habit or ability. A **composition** groups components and other compositions. Two Characters can share a Species without sharing their histories. Start with one Personality if that’s all you need. Names are labels: references use stable IDs and accepted revisions, not the latest similarly named item.
 
+**Share a card, not your workspace.** Generate card creates a new draft. Use **Export & use** separately for approved native JSON, PNG or CHARX and share the linked World Info file if needed. CHARX carries embedded assets. Native imports do not reconnect to your sources. In a bundle, same-name cards have numbered filenames; check their contents before installing.
+
+Keep the entire backup ZIP and `project.studio.json` private. They can contain source excerpts, writing plans, revisions, reviews and conversations. Opening a copy restores its own decisions and accepted snapshots, not your Account catalog. Use **Disconnected Account → Reconnect and compare Account** to review a match, or **Detach** to keep a local copy. If a snapshot is damaged, restore a good backup before reusing that composition; its playable card still works.
+
+Before upgrading, keep a private backup. To roll back, first export any new reusable definitions and playable cards. Restore the earlier extension and pre-upgrade backup; an older writer may drop new private fields. Leave the separate Account document intact. Restoring a project does not undo live SillyTavern changes.
+
 ## ✦ Already have characters?
 
 <div align="center">
