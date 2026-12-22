@@ -315,7 +315,7 @@ if (location.search==='?reviews') {
     store.update(p=>({...withAdjustment(p,id,[],{projectId:p.id,characterId:id,request:'a',mode:'edit',changes:[{target:'name',before:'A',after:'B'}]}),
         creative:[voice,base,{...voice,revision:2,text:'Update'}].reduce(save,p.creative),
         proposals:[{id:'p',title:'Change',target:{type:'characters',id,path:'card.data.name'},before:'Kit',after:'New',status:'pending'}],
-        creativeReviews:[{projectId:p.id,kind:'extraction',owner:id,name:'Kit'},{projectId:p.id,kind:'adaptation',owner:base.id,name:'Kit'}]}));
+        creativeReviews:[{projectId:p.id,kind:'extraction',owner:id,name:'Kit'},{projectId:p.id,kind:'adaptation',owner:base.id,name:'Kit',base:pin(base),rows:[{id:voice.id,category:'Voice',action:'Preserve',text:voice.text}]}]}));
     await tick();
     check(button('All (4)')&&button('Review extraction')&&!button('Review adaptation')&&button('Review adjustment'),'Selection scope');
     await click('All (4)');check(button('Review adaptation')&&!$('.cs-insp-body .cs-empty'),'All scope');

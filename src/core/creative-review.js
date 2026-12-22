@@ -11,8 +11,7 @@ export function inventory(p) {
 }
 
 // Replacing a preview never creates an undo step. Only the graph is undoable.
-export function setReview(store,previous,next,apply) {
-    const r=previous??next;
+export function setReview(store,previous,next,apply,r=previous??next) {
     store.update(p=>{
         check(p.id===r.projectId && reviewFor(p,r.kind,r.owner)===previous,'Review changed. Reopen it.');
         const creativeReviews=p.creativeReviews.filter(x=>x!==previous);

@@ -426,6 +426,8 @@ reach works. Prefer SillyTavern's Image Generation extension? Pick it instead. S
 
 ## Creative Library
 
+**Create adaptation…** on a project Character makes a reusable edition, not a playable card. An opening or situation defaults to Automatic (save a valid result); a dependent role, relationship, setting or species defaults to Reviewed. Override per operation, or choose Manual to edit offline. Preserve protects a fact; Adapt retains ancestry, Replace creates independent text, Remove excludes the fact and Add component supplies new material. Resolve conflicts and revise affected dependencies before saving. Inspector → Review → All resumes comparisons even in direct field mode.
+
 Open **Advanced tools → Creative Library**, Find or Help. This project saves with your draft; Account is shared across your projects. Promotion copies the selected dependency tree without relinking. A creative JSON package contains selected definitions and effective dependencies only (up to 256 definitions and 1 MB), not private evidence, excluded history, cards, drafts, connections or media. Read the actual writing before sharing. Import reuses matching revisions and copies conflicts unless you explicitly confirm an update.
 
 A **component** is one reusable piece of writing, such as a voice, habit or ability. A **composition** groups components and other compositions. Two Characters can share a Species without sharing their histories. Start with one Personality if that’s all you need. Names are labels: references use stable IDs and accepted revisions, not the latest similarly named item.
