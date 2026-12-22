@@ -134,6 +134,7 @@ export function CreativeLibrary(props) {
     const content=d?html`<div>${action(trail.length>1?'Back':'Back to list',back)}
         <h3>${label(d)}</h3><p>${d.text}</p><p>${d.purpose} ${d.guidance} ${d.tags?.join(', ')}</p>
         ${editable&&action('Edit',()=>edit(!!d.type,d))}
+        ${editable&&!shared&&graph&&d.type==='Character'&&action('Generate card',()=>props.fromComposition(key))}
         ${editable&&!shared&&graph&&d.type==='Character'&&!project.creativeReviews.some(r=>r.kind==='adaptation'&&r.owner===d.id)&&action('Create adaptation…',()=>props.setArea('creative',{type:'adaptation',id:d.id}))}
         ${project.creativeReviews.some(r=>r.kind==='adaptation'&&r.owner===d.id)&&action('Review adaptation',()=>props.setArea('creative',{type:'adaptation',id:d.id}))}
         ${editable&&action('Delete',()=>transfer('Delete'))}

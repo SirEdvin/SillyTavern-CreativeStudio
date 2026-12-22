@@ -2,8 +2,9 @@
 // image prompts → self-critique. Each step turns AI output into real, linked project artifacts.
 // Pure: the AI call is injected (runTask), so the pipeline is unit-testable with a fake model.
 
-import { clone, uid } from '../core/bytes.js';
-import { planBasis, compatiblePlan, resolveAuthoring } from './authoring-context.js';
+import { clone, uid, hashString, stableStringify } from '../core/bytes.js';
+import { resolve, idOf, check as requireValid } from '../core/creative.js';
+import { planBasis, compatiblePlan, resolveAuthoring, editionFacts } from './authoring-context.js';
 import { registry } from './authoring-library.js';
 import { contentOf } from '../core/content.js';
 import { assigned, authoringFor, newCharacter, upsertArtifact, editArtifactField, findArtifact, logHistory, now, createProposal, addProposals, forgetMedia } from '../core/project.js';
@@ -53,6 +54,7 @@ export const STEPS = [
         id: 'premise', label: 'Premise', task: 'project.premise', needs: [],
         build: (s, p, dials) => ({ idea: s.idea, dials }),
         apply: (project, v, s) => {
+            if (s.writing?.edition) return {project,state:{...s,premise:v}};
             const next = { ...project, premise: `${v.title}\n${v.logline}\n\n${v.premise}`, brief: clone(v), modified: now() };
             if (/^(My first project|Untitled project|New project)$/i.test(project.name) || s.renameProject) next.name = v.title;
             return { project: logHistory(next, { actor: 'ai', action: 'generate', summary: `Premise: ${v.title}` }), state: { ...s, premise: v } };
@@ -73,6 +75,7 @@ export const STEPS = [
             let art = newCharacter(c.name, card, { concept: c, kind: isScenario ? 'scenario' : 'character', origin: { kind: 'ai', run: s.runId } });
             if (s.writing) {
                 art = assigned(art,s.writing.assignment);
+                if(s.writing.edition)art.edition=s.writing.edition;
                 art.plan = {brief:s.idea,sections:Object.fromEntries(s.writing.keys.map(key => [key,candidate.sections[key]]))};
             }
             const next = upsertArtifact(project, 'characters', art, { action: 'create', actor: 'ai', summary: `Generated character concept ${c.name}` });
@@ -239,15 +242,23 @@ export const STEPS = [
 
 /** Steps a run includes unless the caller opts in to more (optional steps need something set up first). */
 export const DEFAULT_STEPS = STEPS.filter(s => !s.optional).map(s => s.id);
+const editionBasis=(w,idea,dials,steps)=>hashString(stableStringify([w.edition,w.assignment,idea,dials,steps]));
 
 /** A new run record (stored in project.generationRuns so it survives reloads and can be retried or discarded). */
-export function newRun({ idea = '', dials = {}, steps = DEFAULT_STEPS, project, assignment, map = registry(), choices = {}, character } = {}) {
+export function newRun({ idea = '', dials = {}, steps = DEFAULT_STEPS, project, assignment, map = registry(), choices = {}, character, edition } = {}) {
     let writing;
     if (project) {
         assignment ??= authoringFor(character,map,project);
         const w = resolveAuthoring(map,assignment,contentOf(project));
         writing = { owner:project.id, assignment:clone(assignment), revision:w.revision, content:w.content, role:w.profile.role,
             keys:w.sections.map(s => s.key), choices:clone(choices), basis:character && planBasis(character,w) };
+        if(edition){
+            const graph=resolve(project.creative,edition);
+            requireValid(!character&&graph.nodes[0].type==='Character'&&w.profile.role!=='scenario'&&graph.facts.length,'Choose a Character with active components and a character profile.');
+            writing.edition=edition;
+            requireValid(steps.every(s=>['premise','concept','card','greetings','lore','polish'].includes(s)),'Choose only character writing steps.');
+            writing.input=editionBasis(writing,idea,dials,steps);
+        }
     }
     const id = uid('run');
     return { id, started: now(), idea, dials:clone(dials), selected: steps, status: 'running', steps: Object.fromEntries(STEPS.map(s => [s.id, { status: steps.includes(s.id) ? 'pending' : 'skipped' }])), state: { runId: id, idea, created: [], writing } };
@@ -270,6 +281,10 @@ function authoringArgs(step, args, state, project, writer, dials) {
     const brief = state.fillOnly ? plan?.brief ?? '' : state.idea;
     const {rating,cardType,...preferences} = dials;
     const out = { ...args, writer, initiating:args.contextFields && !plan ? '' : brief, plan };
+    if(state.writing.edition&&(!args.contextFields||plan)){
+        const targets=step.id==='greetings'?['first_mes']:step.id==='lore'?['lore']:args.only;
+        out.facts=editionFacts(project,state.writing.edition,targets,brief);
+    }
     if (step.id === 'premise') out.dials = preferences;
     else if (step.id === 'concept') {
         out.blueprint = true;
@@ -302,6 +317,12 @@ export async function runPipeline({ getProject, update, runTask, run, onRun = ()
         const project = getProject();
         const writer = resolveAuthoring(library(),w.assignment,contentOf(project),w.choices,draw);
         const ch = char(project,r.state);
+        if(w.edition||w.input){
+            requireValid(w.edition&&w.input===editionBasis(w,r.state.idea,r.dials,r.selected)&&r.idea===r.state.idea&&
+                project.creative.heads[idOf(w.edition)]===w.edition&&(!ch||ch.edition===w.edition&&ch.origin?.run===r.id),
+                'Accepted edition or writing inputs changed. Reopen the composition.');
+            resolve(project.creative,w.edition);
+        }
         if (project.id !== w.owner || writer.revision !== w.revision || writer.content !== w.content ||
             (r.state.characterId && (!ch || w.basis !== planBasis(ch,writer))))
             throw new Error('Project, character or profile changed. Start a new run to use current values.');

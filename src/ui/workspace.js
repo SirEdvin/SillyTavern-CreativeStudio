@@ -6,6 +6,7 @@ import { openPullPicker } from './st-pull.js';
 import { removeUnusedPictures, PicturesArea } from './areas/media.js';
 import { ProjectArea } from './areas/project.js';
 import { CharactersArea } from './areas/characters.js';
+import { CompositionPicker } from './composition-picker.js';
 import { LoreArea } from './areas/lore.js';
 import { PromptsArea } from './areas/prompts.js';
 import { RegexArea } from './areas/regex.js';
@@ -56,7 +57,9 @@ export function Workspace(props) {
     };
     const unusedCount = unusedMedia(project).length;
 
-    const areaProps = { ...props, select };
+    const [picker,showPicker]=useState(null);
+    const fromComposition=(initial='')=>showPicker({projectId:project.id,initial});
+    const areaProps = { ...props, select, fromComposition };
     const Creative = selection?.type==='extraction'?Extraction:selection?.type==='adaptation'?Adaptation:CreativeLibrary;
     const q = filter.trim().toLowerCase();
 
@@ -79,7 +82,7 @@ export function Workspace(props) {
                             <${Icon} name=${isCollapsed ? 'caret-right' : 'caret-down'} /><${Icon} name=${t.icon} /> <span>${t.label}</span> <${Badge}>${project[t.type].length}</${Badge}>
                         </button>
                         ${t.create && html`<${Button} small icon="plus" title=${`New ${t.label.toLowerCase()}`} onClick=${() => create(t.type, t.create)} />`}
-                        ${t.menu && html`<${AddMenu} label=${`Add to ${t.label.toLowerCase()}`} items=${t.menu.map(i => ({ ...i, run: i.run ?? (() => create(t.type, i.create)) }))} />`}
+                        ${t.menu && html`<${AddMenu} label=${`Add to ${t.label.toLowerCase()}`} items=${[...t.menu.map(i => ({ ...i, run: i.run ?? (() => create(t.type, i.create)) })),{icon:'book',label:'From composition…',run:()=>fromComposition()}]} />`}
                         ${t.type === 'media' && unusedCount > 0 && html`<${Button} small icon="broom" title=${`Remove ${unusedCount} unused picture${unusedCount === 1 ? '' : 's'}`} onClick=${() => removeUnusedPictures(store, env)} />`}
                     </div>
                     ${!isCollapsed && html`<ul class="cs-tree-items">
@@ -108,6 +111,7 @@ export function Workspace(props) {
             ${area === 'media' && html`<${PicturesArea} ...${areaProps} />`}
             ${area === 'creative' && html`<${Creative} key=${Creative===CreativeLibrary?'library':selection.id} ...${areaProps} />`}
         </main>
+        ${picker?.projectId===project.id && html`<${CompositionPicker} ...${areaProps} initial=${picker.initial} close=${()=>showPicker(null)} />`}
         ${inspectorOpen ? html`<${Inspector} ...${areaProps} />` : html`<nav class="cs-rail" aria-label="Inspector">
             <button class="cs-rail-btn" title="Review" onClick=${() => props.openInspectorAt('proposals')}><${Icon} name="wand-magic-sparkles" />${props.pending > 0 && html`<${Badge} kind="accent">${props.pending}</${Badge}>`}</button>
             <button class="cs-rail-btn" title="History" onClick=${() => props.openInspectorAt('history')}><${Icon} name="clock-rotate-left" /></button>

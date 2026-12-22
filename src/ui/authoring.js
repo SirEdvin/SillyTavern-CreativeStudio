@@ -3,7 +3,7 @@ import { stContext } from '../st/env.js';
 import { personalLibrary } from '../st/studio-settings.js';
 import { registry, isProfile, partsFor } from '../ai/authoring-library.js';
 import { answers, controls } from '../ai/authoring-parameters.js';
-import { compatiblePlan, resolveAuthoring } from '../ai/authoring-context.js';
+import { compatiblePlan, resolveAuthoring, editionFacts } from '../ai/authoring-context.js';
 import { authoringFor, setAuthoring } from '../core/project.js';
 import { contentOf } from '../core/content.js';
 import { prepareTask } from '../ai/tasks.js';
@@ -96,8 +96,9 @@ export function writingRequest(task, args, project, choices = {}) {
     if (args.characterId && !ch) throw new Error('Character no longer available.');
     const assignment = args.assignment ?? authoringFor(ch,map,project);
     const writer = resolveAuthoring(map,assignment,contentOf(project),choices);
-    const plan = ['character.expand','character.critique','character.greetings'].includes(task) && compatiblePlan(ch,writer,args);
+    const plan = !args.cardOnly && ['character.expand','character.critique','character.greetings'].includes(task) && compatiblePlan(ch,writer,args);
     const input = {...args,writer,plan};
+    if(plan&&ch.edition&&task==='character.greetings')input.facts=editionFacts(project,ch.edition,['first_mes']);
     if (ch?.plan && !plan) delete input.concept;
     return {request:prepareTask(task,input),input,assignment};
 }

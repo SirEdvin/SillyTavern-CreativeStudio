@@ -55,7 +55,7 @@ export function CharactersArea(props) {
 
 // ============================================================================================ home
 
-function CharacterHome({ store, env, project, select }) {
+function CharacterHome({ store, env, project, select, fromComposition }) {
     const [query, setQuery] = useState('');
     const ai = useAiTask(store);
     const writer = useWriter(store,project);
@@ -126,6 +126,7 @@ function CharacterHome({ store, env, project, select }) {
             <h3><${Icon} name="user-pen" /> Characters & scenarios</h3>
             <div class="cs-spacer"></div>
             <${Button} icon="user-plus" label="New character" onClick=${() => add(newCharacter('New character'), 'New character')} />
+            <${Button} icon="book" label="From composition…" onClick=${()=>fromComposition()} />
             <${Button} kind="ai" icon="image" label="From picture…" title="Pick a portrait: AI writes the name and description from it, and the picture becomes the avatar and appearance reference" onClick=${fromPicture} disabled=${ai.busy} />
             <${RemixLauncher} key=${project.id} store=${store} env=${env} project=${project} select=${select} />
             <${Button} icon="masks-theater" label="New scenario" title="Scenario / narrator card" onClick=${() => add(newCharacter('New scenario', null, { kind: 'scenario' }), 'New scenario')} />
