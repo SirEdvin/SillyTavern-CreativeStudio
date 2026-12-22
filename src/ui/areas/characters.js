@@ -36,6 +36,7 @@ import { CharacterPictures } from '../character-pictures.js';
 import { AdjustmentChat } from '../character-adjustment.js';
 import { CHARACTER_TABS, TAB_HELP, characterProgress } from '../../core/workflow.js';
 import { CharacterLibrary } from '../character-library.js';
+import { inventory } from '../../core/creative-review.js';
 import { RemixLauncher, RemixReport } from '../character-remix.js';
 import { navigateStudio } from '../guide.js';
 import { OpeningIllustrationControls } from '../opening-illustrations.js';
@@ -251,7 +252,8 @@ function CharacterEditor(props) {
     const setPath = (path, value, summary, options) => store.update(p => editArtifactField(p, 'characters', ch.id, path, value, { summary }), `edit ${path}`,options);
     const setData = (field, value) => setPath(`card.data.${field}`, value, `Edited ${CARD_FIELDS[field] ?? field}`);
     const issues = useMemo(() => validateCardV3(ch.card), [ch.card]);
-    const pendingCount = project.proposals.filter(p => p.status === 'pending' && p.target.id === ch.id).length;
+    const reviews=inventory(project);
+    const pendingCount = reviews.proposals.filter(p=>p.target.type==='characters'&&p.target.id===ch.id).length + Number(reviews.adjustments.includes(ch)) + reviews.creative.filter(r=>r.kind==='extraction'&&r.owner===ch.id).length;
     const avatar = ch.avatarMediaId ? findArtifact(project, 'media', ch.avatarMediaId) : null;
     const tabs = EDITOR_TABS.map(t => ({ ...t, badge: t.id === 'adjust' && pendingAdjustment(project, ch.id) ? 1 : t.id === 'compat' ? issues.filter(i => i.level === 'error').length : t.id === 'greetings' ? 1 + (d.alternate_greetings?.length ?? 0) : undefined }));
     const remove = async () => {
@@ -273,6 +275,7 @@ function CharacterEditor(props) {
             ${pendingCount > 0 && html`<${Badge} kind="accent">${pendingCount} pending</${Badge}>`}
             <div class="cs-spacer"></div>
             <${Flyout} label="Character tools" icon="sliders" menuClass="cs-character-tools">
+                <${Button} label=${project.creativeReviews?.some(r=>r.kind==='extraction'&&r.owner===ch.id)?'Review extraction':'Decompose character…'} onClick=${()=>props.setArea('creative',{type:'extraction',id:ch.id,tab})} />
                 <${CreationRoute} store=${store} project=${project} compact />
                 ${tabs.filter(t => t.advanced).map(t => html`<${Button} label=${t.label} icon=${t.icon} ariaPressed=${t.id === tab} onClick=${() => setTab(t.id)} />`)}
                 <${Button} small icon="trash" kind="danger" label="Delete character" title=${`Remove ${d.name} from this project`} onClick=${remove} />

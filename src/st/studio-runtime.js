@@ -16,7 +16,7 @@ export function getStudioRuntime() {
         const restored=await attachSettingsBackup(stContext(),env.storage).catch(()=>[]);
         await initNanoKeyStore(stContext()).catch(()=>{});
         const last=await env.storage.loadLastProject().catch(()=>null);
-        const store=createStore(last??withDefaultCreationModel(createProject('My first project')),{sticky:['generationRuns','workspace','adjustmentChats']});
+        const store=createStore(last??withDefaultCreationModel(createProject('My first project')),{sticky:['generationRuns','workspace','adjustmentChats','creativeReviews']});
         env.attachStore(store);
         return {env,store,restored};
     })().catch(error=>{initializing=null;throw error});

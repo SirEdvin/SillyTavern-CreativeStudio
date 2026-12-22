@@ -85,8 +85,8 @@ export function CreativeLibrary(props) {
     function edit(isRoot,old){
         setDraft(old?{...old,revision:old.revision+1}:{version:1,id:uid(scope),revision:1,name:'',...(isRoot?{type:'Character',refs:[]}:{category:'Personality',text:''})});
     }
-    function open(item){visit([...trail,pin(item)]);focus('.cs-creative h2');}
-    function back(){visit(trail.slice(0,-1));focus(`[data-definition="${key}"]`);}
+    function open(item){props.setSelection({type:'creative',id:item.id});visit([...trail,pin(item)]);focus('.cs-creative h2');}
+    function back(){props.setSelection(trail.length>1?{type:'creative',id:idOf(trail.at(-2))}:null);visit(trail.slice(0,-1));focus(`[data-definition="${key}"]`);}
     const items=[], issues=[];
     for(const k of Object.values(lib?.heads??{}))try{items.push(snapshot(lib,k));}catch(e){issues.push(e.message);}
     const matches=items.filter(x=>(filter.type==='All'||[x.category,x.type].includes(filter.type)) && x.name.toLowerCase().includes(filter.q.toLowerCase()) && (!filter.tag||x.tags?.some(t=>t.toLowerCase().includes(filter.tag.toLowerCase()))));
@@ -134,6 +134,7 @@ export function CreativeLibrary(props) {
     const content=d?html`<div>${action(trail.length>1?'Back':'Back to list',back)}
         <h3>${label(d)}</h3><p>${d.text}</p><p>${d.purpose} ${d.guidance} ${d.tags?.join(', ')}</p>
         ${editable&&action('Edit',()=>edit(!!d.type,d))}
+        ${project.creativeReviews.some(r=>r.kind==='adaptation'&&r.owner===d.id)&&action('Review adaptation',()=>props.setArea('creative',{type:'adaptation',id:d.id}))}
         ${editable&&action('Delete',()=>transfer('Delete'))}
         ${graph&&action('Export package',()=>transfer('Export'))}
         ${graph&&action(shared?'Copy to project':'Promote to Account',()=>transfer('Copy',shared?'p':'a'))}

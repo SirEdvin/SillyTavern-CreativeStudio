@@ -4,6 +4,8 @@ Open Creative Studio with the feather in SillyTavern’s top bar, or **Ctrl+Shif
 
 ## Choose a starting point on Home
 
+To reuse a card, open **Character tools → Decompose character…**. Check each passage (including individual greetings); start with **Balanced** and **Grounded**, then **Extract components**. In **Review extraction**, keep pride in tea under Identity, put the landlord negotiation in Source edition, and assign or reject uncertain claims. Split a claim and edit both parts, merge with the previous claim, or change its category. **Re-extract passages** sends only that claim’s quotes using Re-extraction options; accept the replacement or keep the original. **Save composition** adds the selected writing to This project without editing the card. Inspector → Review → All takes you back to a pending decision.
+
 For reusable identities open **Advanced tools → Creative Library** (also in Find and Help). Start in **This project**. Character Profiles controls writing methodology; World edits lorebooks and Project items lists the current project’s artifacts.
 
 - **Import a card** opens a PNG, CHARX or JSON character file. Dropping a card on the studio works too.

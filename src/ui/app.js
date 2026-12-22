@@ -6,6 +6,7 @@ import { getStudioRuntime, withDefaultCreationModel } from '../st/studio-runtime
 import { createProject, findArtifact, isUntouchedBlank } from '../core/project.js';
 import { workingCharacter } from '../core/pictures.js';
 import { Workspace, AREA_FOR_TYPE } from './workspace.js';
+import { inventory } from '../core/creative-review.js';
 import { Palette } from './palette.js';
 import { isHandsFree } from './proposals.js';
 import { AiSetup } from './providers-panel.js';
@@ -279,13 +280,14 @@ function Studio({ store, env, initialRoute, onClose }) {
         env._toastTimer = setTimeout(() => setToast(null), t.ms ?? 4000);
     }), [env]);
 
-    const pending = project.proposals.filter(p => p.status === 'pending').length;
+    const reviews = inventory(project);
+    const pending = reviews.total;
     const handsFree = isHandsFree(project);
     const toggleMode = () => {
         store.update(p => ({ ...p, settings: { ...p.settings, aiMode: handsFree ? 'review' : 'auto' } }), 'AI mode');
         env.toast(`${handsFree ? 'Field suggestions wait in Inspector.' : 'AI field edits now apply directly.'} Adjust with AI always needs approval and never publishes.`, 'ok', 5000);
     };
-    const inspectorOpen = inspectorMode === 'open' || (inspectorMode === 'auto' && pending > 0);
+    const inspectorOpen = inspectorMode === 'open' || (inspectorMode === 'auto' && reviews.proposals.length > 0 && area !== 'creative');
     const setInspectorOpen = v => setInspectorMode((typeof v === 'function' ? v(inspectorOpen) : v) ? 'open' : 'closed');
     const openInspectorAt = tab => { setInspector(tab); setInspectorMode('open'); };
 
