@@ -424,6 +424,12 @@ reach works. Prefer SillyTavern's Image Generation extension? Pick it instead. S
 
 <div align="center"><img src="docs/assets/divider.svg" width="520" alt="" /></div>
 
+## Creative Library
+
+Open **Advanced tools → Creative Library**, Find or Help. This project saves with your draft; Account is shared across your projects. Promotion copies the selected dependency tree without relinking. A creative JSON package contains selected definitions and effective dependencies only (up to 256 definitions and 1 MB), not private evidence, excluded history, cards, drafts, connections or media. Read the actual writing before sharing. Import reuses matching revisions and copies conflicts unless you explicitly confirm an update.
+
+A **component** is one reusable piece of writing, such as a voice, habit or ability. A **composition** groups components and other compositions. Two Characters can share a Species without sharing their histories. Start with one Personality if that’s all you need. Names are labels: references use stable IDs and accepted revisions, not the latest similarly named item.
+
 ## ✦ Already have characters?
 
 <div align="center">
