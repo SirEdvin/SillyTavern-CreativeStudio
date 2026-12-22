@@ -117,3 +117,39 @@ test('native paths reject collisions after normalization; renamed books retain d
         assert.equal(importCardFile(files[`characters/${base}.png`], 'c.png').card.data.extensions.world, book);
     }
 });
+
+import { registry } from '../src/ai/authoring-library.js';
+import { resolveAuthoring, compatiblePlan, planBasis } from '../src/ai/authoring-context.js';
+import { assigned, authoringFor } from '../src/core/project.js';
+import { exportCard } from '../src/core/cardio.js';
+import { prepareTask } from '../src/ai/tasks.js';
+
+test('private writing survives restoring a copy but never leaves through native files or chat',async()=>{
+    const {openProjectBytes}=await import('../src/ui/importer.js');
+    const {p,c}=sampleProject();const id='profile:private';
+    const map=registry([{id,version:1,name:'Private',general:'PRIVATE_DIRECTIVE',parameters:[{key:'one',label:'One',type:'short'}]}]);
+    const ch=assigned(c,{id,values:{[id+'/one']:'PRIVATE_ANSWER'}});
+    const w=resolveAuthoring(map,authoringFor(ch,map),'mature');
+    ch.plan={brief:'PRIVATE_BRIEF',sections:{x:'PRIVATE_PLAN'},basis:planBasis(ch,w)};
+    p.characters=[ch];const {files}=buildBundle(p,{includeCharx:true});
+    const bytes=zipSync(files);
+    for (const [name,data] of Object.entries(files)) if(name.endsWith('.charx') || name.endsWith('.png')) {
+        const native=importCardFile(data,name).card;
+        assert.equal(native.data.description,c.card.data.description);assert.doesNotMatch(JSON.stringify(native),/PRIVATE_/);
+    }
+    assert.ok(files['characters/Eirik.charx']);
+    for (const kind of ['json-v3','json-v2','json-st']) assert.doesNotMatch(strFromU8(exportCard(kind,ch).bytes),/PRIVATE_/);
+    assert.doesNotMatch(strFromU8(files['worlds/Coast.json']),/PRIVATE_/);
+    let restored;
+    const env={storage:{listProjects:async()=>[p]},toast:()=>{},saveState:()=>({where:'server'})};
+    assert.ok(await openProjectBytes({get:()=>p},env,bytes,'copy.zip',{replace:v=>{restored=v;return true;}}));
+    assert.notEqual(restored.id,p.id);const back=restored.characters[0];
+    assert.deepEqual(back.authoring,ch.authoring);assert.deepEqual(compatiblePlan(back,w),ch.plan);
+    assert.throws(()=>resolveAuthoring(registry(),authoringFor(back,registry()),'mature'),/Restore/);
+    assert.doesNotMatch(JSON.stringify(restored),/PRIVATE_DIRECTIVE/);
+    assert.match(prepareTask('playtest.scenarios',{writer:w,card:ch.card}).system,/PRIVATE_DIRECTIVE/);
+    const turn=buildSandboxTurn(p,{characterId:ch.id,presetId:'pr1',chat:[{role:'user',text:'Good morning.'}]});
+    assert.doesNotMatch(JSON.stringify(turn.messages),/PRIVATE_/);
+    assert.doesNotMatch(JSON.stringify(p.presets),/PRIVATE_/);
+    for(const task of ['playtest.user-turn','media.prompts','preset.generate-cc']) assert.doesNotMatch(JSON.stringify(prepareTask(task,{card:ch.card})),/PRIVATE_/);
+});

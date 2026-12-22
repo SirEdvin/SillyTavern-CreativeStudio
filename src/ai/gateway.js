@@ -213,6 +213,7 @@ export async function runStructured(ctx, req) {
     };
 
     const callOnce = async msgs => {
+        req.check?.();
         meta.attempts++;
         if (signal?.aborted) throw new AiError('Cancelled', { meta });
         const trace = req.trace;
@@ -300,7 +301,7 @@ export async function runStructured(ctx, req) {
     }
     let parsed = extractJson(raw);
     // Never stringify a missing or malformed portrait field into a character name or description.
-    const normalize = value => vision ? value : coerce(schema, value);
+    const normalize = value => vision || req.uncoerced ? value : coerce(schema, value);
     let value = parsed.ok ? normalize(parsed.value) : undefined;
     let errors = parsed.ok ? validate(schema, value) : [{ path: '$', message: parsed.error }];
     if (parsed.ok) meta.repaired.push(...parsed.repaired);

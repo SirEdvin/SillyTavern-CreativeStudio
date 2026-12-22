@@ -197,7 +197,7 @@ function ScenarioEditor({ store, ch, scenarios, setScenarios, scenarioId, setSce
     const set = patch => setScenarios(scenarios.map(s => (s.id === scenarioId ? { ...s, ...patch } : s)));
     const ai = useAiTask(store);
     const invent = async () => {
-        const r = await ai.run('playtest.scenarios', { card: ch.card, count: 3 });
+        const r = await ai.run('playtest.scenarios', { characterId:ch.id, card: ch.card, count: 3 });
         if (!r) return;
         const made = r.value.scenarios.map(x => ({ ...newScenario(x.name, characterId), userTurns: (x.userTurns ?? []).filter(t => String(t).trim()), notes: x.lookFor ?? '', model: r.generation.label }));
         setScenarios([...(store.get().playtestScenarios ?? []), ...made]);

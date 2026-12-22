@@ -274,7 +274,8 @@ export function Modal({ title, onClose, children, footer, wide }) {
         onKeyDown=${e => {
             if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
             if (e.key === 'Tab') {
-                const items = [...(ref.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]') ?? [])].filter(el => el.getClientRects().length);
+                const items = [...(ref.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, a[href], [tabindex="0"]') ?? [])]
+                    .filter(el => el.checkVisibility?.() ?? el.getClientRects().length);
                 const first = items[0];
                 const last = items.at(-1);
                 if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }

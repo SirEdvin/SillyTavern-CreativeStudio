@@ -165,3 +165,12 @@ test('expanding a short alternate greeting preserves the other greetings and nev
         : { ...fields(), alternate_greetings: ['The original opening is already long enough.', 'Too short.', 'A third opening is also long enough.'] }) });
     assert.deepEqual(result.character.card.data.alternate_greetings, ['The original opening is already long enough.', 'A new letter arrived before dawn.', 'A third opening is also long enough.']);
 });
+
+test('remix assigns the chosen writer only to its result and carries it through recovery',async()=>{
+    const original=sources(), before=structuredClone(original);
+    const assignment={id:'profile:studio-living',values:{'module:studio-living/relationship':'old friend'}};
+    const got=[];
+    const result=await runner.generateRemix({sources:original,assignment,options:options(),runTask:async(_,args)=>{got.push(args.assignment);return reply(fields());}});
+    assert.deepEqual(original,before); assert.ok(got.length); assert.ok(got.every(a=>a?.id===assignment.id));
+    assert.deepEqual(result.character.authoring.byProfile[assignment.id].values,assignment.values);
+});

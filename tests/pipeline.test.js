@@ -288,3 +288,89 @@ test('review fixes: discarding a run that painted a kept character\'s portrait l
     assert.equal(after.characters[0].avatarMediaId, '', 'the kept character no longer points at the discarded portrait');
     assert.deepEqual(after.characters[0].links.media, []);
 });
+
+import { registry } from '../src/ai/authoring-library.js';
+import { prepareTask } from '../src/ai/tasks.js';
+import { compatiblePlan } from '../src/ai/authoring-context.js';
+import { resolveAuthoring } from '../src/ai/authoring-context.js';
+import { runStructured } from '../src/ai/gateway.js';
+const custom = {id:'profile:test',version:1,name:'Test',openings:2,sections:[{key:'duties',name:'Duties',instruction:'What do they do?'}],
+    groups:[{kind:'knowledge',key:'pick',name:'Cue',strategy:'random',count:1,entries:[{key:'a',text:'red-cue'},{key:'b',text:'blue-cue'}]}]};
+function candidate(args) {
+    const sections=Object.fromEntries(args.writer.sections.map(s=>[s.key,'planned trait']));
+    return {candidates:[{name:'Keeper',hook:'summary',sections}]};
+}
+const optsFor = (h,profile=custom,steps=['premise','concept','card','greetings','lore','polish']) => {
+    const map=registry(profile.id===custom.id?[profile]:[]);
+    const run=newRun({project:h.project,map,assignment:{id:profile.id},steps,idea:'No tragic past',dials:{tone:'quiet'}});
+    return {...h.opts,run,library:()=>map};
+};
+test('one automatic concept with scoped sections, summary and real artifact role',async()=>{
+    for (const [profile,keys] of [[{...custom,sections:[]},[]],[custom,['duties']],[{...custom,modules:['module:studio-craft']},['craft','duties']],
+        [{id:'profile:studio-gm'},['world']],[{id:'profile:studio-adventure'},['craft','adventure']],[{id:'profile:studio-companion'},['craft','journey']]]) {
+        const h=harness({'character.ideate':candidate});
+        const r=await runPipeline(optsFor(h,profile,['premise','concept','card']));
+        assert.equal(r.status,'done',JSON.stringify(r.steps));
+        assert.equal(h.calls.length,3);
+        const ch=h.project.characters[0];
+        assert.equal(ch.kind,keys.includes('world')?'scenario':'character');
+        assert.equal(ch.concept.hook,'summary');
+        assert.deepEqual(Object.keys(ch.plan.sections),keys);
+        assert.equal(ch.authoring.id,profile.id);
+        assert.doesNotMatch(JSON.stringify(ch.card),/planned trait/);
+    }
+});
+test('missing section after gateway repair never creates a character',async()=>{
+    const h=harness(); let calls=0;
+    const ctx={mainApi:'openai',generateRaw:async()=>{calls++;return JSON.stringify({candidates:[{name:'a',hook:'b'}]})}};
+    const r=await runPipeline({...optsFor(h,custom,['concept']),runTask:(task,args)=>runStructured(ctx,prepareTask(task,args))});
+    assert.equal(r.steps.concept.status,'failed'); assert.equal(calls,2); assert.equal(h.project.characters.length,0);
+    assert.equal(retryable(r).steps.concept.status,'pending');
+});
+test('literal brief and sampled cue survive gap, retry, JSON resume and polish; revisions stop before calls',async()=>{
+    let fail=true, draws=0;
+    const h=harness({'character.ideate':candidate,'character.greetings':()=>{if(fail) throw Error('failed');},
+        'character.expand':a=>a.only?undefined:{fields:{description:'keeper'}},
+        'character.critique':{strengths:[],issues:[{field:'alternate_greetings',replacement:'wrong',problem:'defect',severity:'high'}]}});
+    const options=optsFor(h); options.draw=()=>{draws++;return 0;};
+    const r=await runPipeline(options);assert.equal(r.status,'partial');
+    const run=retryable(JSON.parse(JSON.stringify(r)));const count=h.calls.length;
+    const stale=await runPipeline({...options,run,library:()=>registry([{...custom,name:'renamed'}])});
+    assert.equal(h.calls.length,count);assert.equal(stale.status,'partial');
+    fail=false; const done=await runPipeline({...options,run});assert.equal(done.status,'done',JSON.stringify(done.steps));
+    assert.equal(draws,1);
+    for(const {task,args} of h.calls){
+        const req=prepareTask(task,args);assert.match(req.system,/red-cue/);assert.match(req.user,/No tragic past/);
+        if(task==='character.critique') assert.match(req.user,/Alternate 1: Dawn breaks[\s\S]*North cove/);
+    }
+    const ch=h.project.characters[0]; assert.equal(ch.card.data.alternate_greetings[0],'Dawn breaks.');
+    assert.ok(ch.critique.notes.length);
+    const w=resolveAuthoring(options.library(),custom,'mature');assert.ok(compatiblePlan(ch,w));
+    assert.ok(!compatiblePlan({...ch,card:{data:{name:'manual'}}},w));
+    assert.ok(!compatiblePlan(ch,resolveAuthoring(registry(),{id:'profile:studio-general'},'mature')));
+    assert.equal(h.calls.filter(c=>c.task==='character.expand').length,2);
+    const fresh=harness({'character.ideate':candidate});await runPipeline({...optsFor(fresh,custom,['premise']),draw:()=>{draws++;return .99;}});assert.equal(draws,2);
+});
+
+test('profile polish names alternate defects, honors voice and locks, never replaces lists or auto-edits existing cards',async()=>{
+    const {newCharacter}=await import('../src/core/project.js');
+    const issues=['alternate_greetings','scenario'].map(field=>({field,severity:'high',problem:'Alternate 2 decides for the player',suggestion:'Leave a choice',replacement:'Corrected'}));
+    const h=harness({'character.critique':{strengths:[],issues}});
+    const c=newCharacter('Kept');
+    c.voiceDirection='Use clicks instead of vowels';c.remix={locks:{age:'47 years old'}};
+    Object.assign(c.card.data,{first_mes:'Welcome',scenario:'Old prose',alternate_greetings:['Hello','You immediately say yes.']});
+    h.opts.update(p=>({...p,characters:[c]}));
+    const run=newRun({project:h.project,character:c,steps:['polish']});
+    Object.assign(run.state,{characterId:c.id,fillOnly:true});
+    const result=await runPipeline({...h.opts,run});assert.equal(result.status,'done');
+    const {system,user}=h.calls[0].args.prepared;
+    assert.match(system,/agency violations[\s\S]*Use clicks instead of vowels/);
+    assert.match(user,/Alternate 2: You immediately say yes\./);assert.match(user,/47 years old/);
+    assert.deepEqual(h.project.characters[0].card.data,c.card.data);
+    assert.equal(h.project.characters[0].critique.notes[0].path,'alternate_greetings');
+    assert.deepEqual(h.project.proposals.map(p=>p.target.path),['card.data.scenario']);
+    const fresh=harness({'character.critique':{strengths:[],issues},'character.ideate':candidate});
+    await runPipeline(optsFor(fresh));
+    assert.equal(fresh.project.characters[0].card.data.scenario,'Corrected');
+    assert.deepEqual(fresh.project.characters[0].card.data.alternate_greetings,['Dawn breaks.']);
+});

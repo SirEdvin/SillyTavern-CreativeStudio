@@ -12,9 +12,10 @@ import { openPullPicker, StCharacterPicker } from '../st-pull.js';
 import { createLinkedStCharacter } from '../../st/st-pull.js';
 import { useAiAssist } from '../ai-assist.js';
 import { characterContext } from '../field-context.js';
-import { newRun } from '../../ai/pipeline.js';
+import { useWriter, CharacterWriter } from '../authoring.js';
+import { critiqueArgs, newRun } from '../../ai/pipeline.js';
 import {
-    findArtifact, editArtifactField, upsertArtifact, newCharacter, logHistory, acceptProposal, rejectProposal, cardForSt,
+    findArtifact, editArtifactField, upsertArtifact, newCharacter, assigned, logHistory, acceptProposal, rejectProposal, cardForSt,
     pendingAdjustment, removeCharacter, isUntouchedBlank, linkedStAvatar, assertStTarget, setStAvatar,
 } from '../../core/project.js';
 import { validateCardV3, splitExamples, joinExamples, fieldStats, emptyCardV3, tidyExamples } from '../../core/card.js';
@@ -56,6 +57,7 @@ export function CharactersArea(props) {
 function CharacterHome({ store, env, project, select }) {
     const [query, setQuery] = useState('');
     const ai = useAiTask(store);
+    const writer = useWriter(store,project);
     const portrait = useRef(0);
     const [stage, setStage] = useState('');
     const cancel = () => {
@@ -93,7 +95,7 @@ function CharacterHome({ store, env, project, select }) {
                 return;
             }
             setStage('');
-            const r = await ai.run('character.from-image', { images: [picture.dataUrl] });
+            const r = await ai.run('character.from-image', { assignment:writer.assignment, images: [picture.dataUrl] });
             if (!r || !current()) return;
             const { name, description } = r.value ?? {};
             if (![name, description].every(v => typeof v === 'string' && v.trim())) {
@@ -105,7 +107,7 @@ function CharacterHome({ store, env, project, select }) {
             if (!current()) return;
             const card = emptyCardV3(name);
             card.data.description = description;
-            const art = newCharacter(name, card);
+            const art = assigned(newCharacter(name,card,{kind:r.role ?? 'character'}),r.assignment);
             store.update(p => {
                 if (!current()) return p;
                 const next = upsertArtifact(apply(p), 'characters', art, { action: 'create', actor: 'ai', summary: `${name} from a picture` });
@@ -131,18 +133,19 @@ function CharacterHome({ store, env, project, select }) {
         </div>
         <div class="cs-area-body">
             <${AiStatus} ai=${{ ...ai, cancel, busy: ai.busy || !!stage, status: stage || ai.status, error: stage ? null : ai.error }} />
+            ${writer.picker}
             <p class="cs-page-intro">Choose a character to keep writing. Start with the basics; add world details, pictures and extra tools when you need them.</p>
             ${chars.length > 0 && html`<input class="text_pole cs-library-search" aria-label="Find a character" placeholder="Find a character…" value=${query} onInput=${e => setQuery(e.currentTarget.value)} />`}
             <${CharacterLibrary} project=${project} characters=${chars.filter(c => c.card.data.name.toLowerCase().includes(query.toLowerCase()))} select=${select} />
             ${chars.length > 0 && !chars.some(c => c.card.data.name.toLowerCase().includes(query.toLowerCase())) && html`<p class="cs-muted">No matching characters.</p>`}
             ${!chars.length && html`<${Empty} icon="user-pen" title="Bring your first character in">Use Import card for a file, From SillyTavern for an existing character, or New character to write your own.</${Empty}>`}
-            <${Ideation} store=${store} env=${env} project=${project} select=${select} />
+            <${Ideation} writer=${writer} store=${store} env=${env} project=${project} select=${select} />
         </div>`;
 }
 
 // -------------------------------------------------------------------------------------- ideation
 
-function Ideation({ store, env, project, select }) {
+function Ideation({ writer, store, env, project, select }) {
     const [premise, setPremise] = useState(project.premise ?? '');
     const [constraints, setConstraints] = useState('');
     const [count, setCount] = useState(4);
@@ -150,7 +153,7 @@ function Ideation({ store, env, project, select }) {
     const pending = project.proposals.filter(p => p.task === 'character.ideate' && p.status === 'pending');
     const run = async () => {
         store.update(p => (p.premise === premise ? p : { ...p, premise }), 'edit premise');
-        const r = await ai.run('character.ideate', { premise, constraints, count });
+        const r = await ai.run('character.ideate', { assignment:writer.assignment, premise, constraints, count });
         if (!r) return;
         const group = uid('grp');
         pushProposals(store, r.value.candidates.map(c => ({
@@ -158,14 +161,18 @@ function Ideation({ store, env, project, select }) {
             title: `Concept: ${c.name}`,
             group,
             target: { type: 'characters', id: null },
-            after: conceptToCharacter(c),
+            after: assigned(conceptToCharacter({name:c.name,hook:c.hook},r.role),r.assignment),
             rationale: c.hook,
             generation: r.generation,
         })), 'AI concepts', { forceReview: true });
     };
     const buildAll = () => {
         store.update(p => (p.premise === premise ? p : { ...p, premise }), 'edit premise');
-        startGeneration(store, env, newRun({ idea: [premise, constraints].filter(Boolean).join('\n'), dials: project.lastDials ?? {} }));
+        try {
+            startGeneration(store, env, newRun({ project,map:writer.map,assignment:writer.assignment,
+                idea:[premise,constraints].filter(Boolean).join('\n'), dials:project.lastDials ?? {} }));
+            writer.reset();
+        } catch(e) { env.toast(e.message,'error'); return; }
         env.toast('Building the whole roleplay: follow progress in Home → Generate with AI.', 'ok', 6000);
     };
     return html`<${Section} title="Need an idea? Explore character concepts with AI" open=${false} right=${html`<${CreationRoute} store=${store} project=${project} compact />`}>
@@ -184,10 +191,10 @@ function Ideation({ store, env, project, select }) {
     </${Section}>`;
 }
 
-function conceptToCharacter(c) {
+function conceptToCharacter(c,kind='character') {
     const card = emptyCardV3(c.name);
     card.data.tags = tidyTags(c.tags);
-    const art = newCharacter(c.name, card);
+    const art = newCharacter(c.name, card, {kind});
     art.concept = c;
     return art;
 }
@@ -204,7 +211,7 @@ function ConceptCard({ store, env, proposal, select }) {
     return html`<div class="cs-cand">
         <div class="cs-row-between"><h5>${c.name}</h5><${Badge} kind="accent">concept</${Badge}></div>
         <div>${c.hook}</div>
-        <dl>
+        ${(c.voice || c.contradiction || c.motive || c.secret || c.dynamic || c.pressure || c.openings?.length || c.replay) && html`<dl>
             <dt>Voice</dt><dd>${c.voice}${c.sample_lines?.length ? html`<br /><em>${c.sample_lines.map(l => `“${l}”`).join(' ')}</em>` : ''}</dd>
             <dt>Contradiction</dt><dd>${c.contradiction}</dd>
             <dt>Motive</dt><dd>${c.motive}${c.secret ? html`<br /><span class="cs-muted">Secret: ${c.secret}</span>` : ''}</dd>
@@ -212,7 +219,7 @@ function ConceptCard({ store, env, proposal, select }) {
             <dt>Pressure</dt><dd>${c.pressure}</dd>
             <dt>Openings</dt><dd>${(c.openings ?? []).map(o => html`<div>• ${o}</div>`)}</dd>
             ${c.replay && html`<dt>Replay</dt><dd>${c.replay}</dd>`}
-        </dl>
+        </dl>`}
         <div class="cs-row">
             <${Button} small kind="primary" icon="check" label=${isHandsFree(store.get()) ? 'Build this one' : 'Develop this'} title="Creates the character and generates everything around it" onClick=${accept} />
             <${Button} small kind="danger" icon="xmark" label="Discard" onClick=${reject} />
@@ -285,6 +292,7 @@ function CharacterEditor(props) {
                 <span>This ${ch.kind === 'scenario' ? 'scenario' : 'character'} is empty. Have a card already? Import it in place of this one, or fill in the fields below.</span>
                 <${Button} small kind="primary" icon="file-import" label="Import card…" onClick=${() => openCardImport({ replaceId: ch.id })} />
             </div>`}
+            ${tab === 'core' && html`<${CharacterWriter} ...${ep} />`}
             ${ch.concept && tab === 'core' && html`<${ConceptPanel} ...${ep} />`}
             ${ch.remix && ['core', 'greetings', 'examples', 'prompts'].includes(tab) && html`<${RemixReport} store=${store} project=${project} ch=${ch} />`}
             ${tab === 'core' && html`<${CoreTab} ...${ep} />`}
@@ -333,12 +341,13 @@ function ConceptPanel({ store, env, project, ch }) {
     const ai = useAiTask(store);
     const [style, setStyle] = useState('');
     const expand = async () => {
-        const r = await ai.run('character.expand', { concept: c, card: ch.card, voiceDirection: ch.voiceDirection, style });
+        const r = await ai.run('character.expand', { characterId:ch.id, concept:c, card:ch.card, voiceDirection:ch.voiceDirection, lockedFacts:ch.remix?.locks, style });
         if (!r) return;
         const group = uid('grp');
         const specs = [];
         for (const [field, value] of Object.entries(r.value.fields ?? {})) {
-            if (value == null || (Array.isArray(value) && !value.length) || value === '') continue;
+            if (!Object.hasOwn(CARD_FIELDS,field) && field !== 'tags') continue;
+            if (field === 'tags' ? !Array.isArray(value) || !value.length : typeof value !== 'string' || !value.trim()) continue;
             specs.push({ task: 'character.expand', title: `Draft ${FIELD_LABELS[field] ?? field}`, group, target: { type: 'characters', id: ch.id, path: `card.data.${field}` }, after: field === 'mes_example' ? tidyExamples(value, ch.card.data.name) : field === 'tags' ? tidyTags(value) : value, rationale: r.value.rationale, generation: r.generation });
         }
         const applied = pushProposals(store, specs, 'AI draft fields');
@@ -347,11 +356,11 @@ function ConceptPanel({ store, env, project, ch }) {
     return html`<${Section} title="Concept" right=${html`<${Button} small icon="xmark" title="Hide concept notes" onClick=${() => store.update(p => editArtifactField(p, 'characters', ch.id, 'concept', undefined, { summary: 'Removed concept notes' }), 'remove concept')} />`}>
         <div class="cs-cand" style="border:none;padding:0">
             <div><strong>${c.hook}</strong></div>
-            <dl>
+            ${(c.voice || c.contradiction || c.motive || c.secret || c.dynamic || c.pressure || c.openings?.length || c.replay) && html`<dl>
                 <dt>Voice</dt><dd>${c.voice}</dd><dt>Contradiction</dt><dd>${c.contradiction}</dd><dt>Motive</dt><dd>${c.motive}</dd>
                 ${c.secret && html`<dt>Secret</dt><dd>${c.secret}</dd>`}<dt>Dynamic</dt><dd>${c.dynamic}</dd><dt>Pressure</dt><dd>${c.pressure}</dd>
                 <dt>Openings</dt><dd>${(c.openings ?? []).join(' · ')}</dd>
-            </dl>
+            </dl>`}
         </div>
         <div class="cs-row">
             <input class="text_pole" style="flex:1" placeholder="Style notes for the draft (optional): POV, length, formatting…" value=${style} onInput=${e => setStyle(e.currentTarget.value)} aria-label="Style notes" />
@@ -375,20 +384,19 @@ function CoreTab(p) {
     const ai = useAiTask(store);
     const building = (project.generationRuns ?? []).find(r => r.status === 'running' && r.state?.characterId === ch.id && isRunning(r.id));
     const critique = async () => {
-        const lore = (ch.links?.lorebooks ?? []).flatMap(id => Object.values(findArtifact(project, 'lorebooks', id)?.data?.entries ?? {}));
-        const r = await ai.run('character.critique', { card: ch.card, lore });
+        const r = await ai.run('character.critique',critiqueArgs(project,ch));
         if (!r) return;
         const group = uid('grp');
         const specs = [];
         const notes = [];
         for (const issue of r.value.issues ?? []) {
-            if (issue.replacement && CARD_FIELDS[issue.field]) {
+            if (typeof issue.replacement === 'string' && issue.replacement.trim() && Object.hasOwn(CARD_FIELDS,issue.field)) {
                 specs.push({ task: 'character.critique', title: `Fix ${CARD_FIELDS[issue.field]} (${issue.severity})`, group, target: { type: 'characters', id: ch.id, path: `card.data.${issue.field}` }, after: issue.replacement, rationale: `${issue.problem} → ${issue.suggestion}`, generation: r.generation });
             } else {
                 notes.push({ level: issue.severity === 'high' ? 'error' : issue.severity === 'medium' ? 'warn' : 'info', path: issue.field, message: `${issue.problem} — ${issue.suggestion}` });
             }
         }
-        pushProposals(store, specs, 'AI critique');
+        pushProposals(store, specs, 'AI critique', {forceReview:true});
         store.update(pr => editArtifactField(pr, 'characters', ch.id, 'critique', { time: new Date().toISOString(), strengths: r.value.strengths ?? [], notes, model: r.generation.label }, { actor: 'ai', summary: 'AI critique' }), 'AI critique');
     };
     return html`
@@ -411,7 +419,8 @@ function CoreTab(p) {
             <${Button} kind="gild" icon="feather-pointed" label=${building ? 'Building…' : 'Build the rest for me'} disabled=${building}
                 title="Fills every empty field, then writes openings, lore, a preset, regex, Quick Replies and image prompts around this character. Fields you wrote are kept."
                 onClick=${() => developCharacter(store, env, ch.id)} />
-            <${Button} kind="ai" icon="magnifying-glass-chart" label="Critique & fix" title=${isHandsFree(project) ? 'Reviews the card and applies the concrete fixes (undo with Ctrl+Z)' : 'Reviews the card and proposes fixes'} onClick=${critique} disabled=${ai.busy} />
+            <${Button} kind="ai" icon="magnifying-glass-chart" label="Critique & fix" title="Reviews the card and proposes fixes" onClick=${critique} disabled=${ai.busy} />
+            ${ai.preview('character.critique',critiqueArgs(project,ch))}
             <${AiStatus} ai=${ai} />
             ${!building && html`<span class="cs-muted cs-small">${buildsWhat(ch)}</span>`}
         </div>
@@ -435,7 +444,7 @@ function GreetingsTab(p) {
     const [direction, setDirection] = useState('');
     const context = characterContext({ store, project, ch, field: 'alternate_greetings' });
     const gen = async () => {
-        const r = await ai.run('character.greetings', { ...context.args(), count: 3, direction });
+        const r = await ai.run('character.greetings', { ...context.args(), direction });
         if (!r) return;
         const alt = r.value.greetings.filter(g => !g.group_only);
         const grp = r.value.greetings.filter(g => g.group_only);
@@ -452,8 +461,9 @@ function GreetingsTab(p) {
         <div class="cs-ai-box">
             <div class="cs-row">
                 <input class="text_pole" style="flex:1" placeholder="Direction for new openings (optional): different place, time, mood, relationship stage…" value=${direction} onInput=${e => setDirection(e.currentTarget.value)} aria-label="Greeting direction" />
-                <${Button} kind="ai" icon="wand-magic-sparkles" label="Generate 3 distinct openings" onClick=${gen} disabled=${ai.busy} />
+                <${Button} kind="ai" icon="wand-magic-sparkles" label="Generate alternate openings" onClick=${gen} disabled=${ai.busy} />
             </div>
+            ${ai.preview('character.greetings',{ ...context.args(), direction })}
             ${context.panel}
             <${AiStatus} ai=${ai} />
         </div>

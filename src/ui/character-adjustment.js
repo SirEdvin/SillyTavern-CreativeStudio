@@ -44,7 +44,7 @@ export function AdjustmentChat({ store, project, ch, env, message, setMessage })
             const request = regenerate ? draft.request : message.trim();
             const selected = choice || (regenerate && books.find(b => b.id === dest?.id)?.id);
             const source = captureAdjustment(store.get(), ch.id, request, selected, regenerate);
-            const result = await ai.run('character.adjust', { source });
+            const result = await ai.run('character.adjust', { source, characterId:ch.id, voiceDirection:ch.voiceDirection });
             if (!result || !editor.current?.isConnected) return;
             const preview = reviseAdjustment(source, result.value) ?? (regenerate ? draft : null);
             const turns = [{ role: 'user', text: request }, { role: 'assistant', text: result.value.reply }];
