@@ -36,6 +36,7 @@ import { CharacterPictures } from '../character-pictures.js';
 import { AdjustmentChat } from '../character-adjustment.js';
 import { CHARACTER_TABS, TAB_HELP, characterProgress } from '../../core/workflow.js';
 import { CharacterLibrary } from '../character-library.js';
+import { inventory } from '../../core/creative-review.js';
 import { RemixLauncher, RemixReport } from '../character-remix.js';
 import { navigateStudio } from '../guide.js';
 import { OpeningIllustrationControls } from '../opening-illustrations.js';
@@ -54,7 +55,7 @@ export function CharactersArea(props) {
 
 // ============================================================================================ home
 
-function CharacterHome({ store, env, project, select }) {
+function CharacterHome({ store, env, project, select, fromComposition }) {
     const [query, setQuery] = useState('');
     const ai = useAiTask(store);
     const writer = useWriter(store,project);
@@ -125,6 +126,7 @@ function CharacterHome({ store, env, project, select }) {
             <h3><${Icon} name="user-pen" /> Characters & scenarios</h3>
             <div class="cs-spacer"></div>
             <${Button} icon="user-plus" label="New character" onClick=${() => add(newCharacter('New character'), 'New character')} />
+            <${Button} icon="book" label="From composition…" onClick=${()=>fromComposition()} />
             <${Button} kind="ai" icon="image" label="From picture…" title="Pick a portrait: AI writes the name and description from it, and the picture becomes the avatar and appearance reference" onClick=${fromPicture} disabled=${ai.busy} />
             <${RemixLauncher} key=${project.id} store=${store} env=${env} project=${project} select=${select} />
             <${Button} icon="masks-theater" label="New scenario" title="Scenario / narrator card" onClick=${() => add(newCharacter('New scenario', null, { kind: 'scenario' }), 'New scenario')} />
@@ -251,7 +253,8 @@ function CharacterEditor(props) {
     const setPath = (path, value, summary, options) => store.update(p => editArtifactField(p, 'characters', ch.id, path, value, { summary }), `edit ${path}`,options);
     const setData = (field, value) => setPath(`card.data.${field}`, value, `Edited ${CARD_FIELDS[field] ?? field}`);
     const issues = useMemo(() => validateCardV3(ch.card), [ch.card]);
-    const pendingCount = project.proposals.filter(p => p.status === 'pending' && p.target.id === ch.id).length;
+    const reviews=inventory(project);
+    const pendingCount = reviews.proposals.filter(p=>p.target.type==='characters'&&p.target.id===ch.id).length + Number(reviews.adjustments.includes(ch)) + reviews.creative.filter(r=>r.kind==='extraction'&&r.owner===ch.id).length;
     const avatar = ch.avatarMediaId ? findArtifact(project, 'media', ch.avatarMediaId) : null;
     const tabs = EDITOR_TABS.map(t => ({ ...t, badge: t.id === 'adjust' && pendingAdjustment(project, ch.id) ? 1 : t.id === 'compat' ? issues.filter(i => i.level === 'error').length : t.id === 'greetings' ? 1 + (d.alternate_greetings?.length ?? 0) : undefined }));
     const remove = async () => {
@@ -273,6 +276,7 @@ function CharacterEditor(props) {
             ${pendingCount > 0 && html`<${Badge} kind="accent">${pendingCount} pending</${Badge}>`}
             <div class="cs-spacer"></div>
             <${Flyout} label="Character tools" icon="sliders" menuClass="cs-character-tools">
+                <${Button} label=${project.creativeReviews?.some(r=>r.kind==='extraction'&&r.owner===ch.id)?'Review extraction':'Decompose character…'} onClick=${()=>props.setArea('creative',{type:'extraction',id:ch.id,tab})} />
                 <${CreationRoute} store=${store} project=${project} compact />
                 ${tabs.filter(t => t.advanced).map(t => html`<${Button} label=${t.label} icon=${t.icon} ariaPressed=${t.id === tab} onClick=${() => setTab(t.id)} />`)}
                 <${Button} small icon="trash" kind="danger" label="Delete character" title=${`Remove ${d.name} from this project`} onClick=${remove} />

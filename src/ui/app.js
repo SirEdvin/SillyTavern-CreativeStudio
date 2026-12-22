@@ -6,6 +6,7 @@ import { getStudioRuntime, withDefaultCreationModel } from '../st/studio-runtime
 import { createProject, findArtifact, isUntouchedBlank } from '../core/project.js';
 import { workingCharacter } from '../core/pictures.js';
 import { Workspace, AREA_FOR_TYPE } from './workspace.js';
+import { inventory } from '../core/creative-review.js';
 import { Palette } from './palette.js';
 import { isHandsFree } from './proposals.js';
 import { AiSetup } from './providers-panel.js';
@@ -59,6 +60,7 @@ export const AREAS = [
     { id: 'scripts', label: 'Quick Replies', icon: 'terminal', key: '6', advanced: true },
     { id: 'playtest', label: 'Try a conversation', icon: 'flask', key: '7' },
     { id: 'media', label: 'Pictures', icon: 'images', key: '8' },
+    { id: 'creative', label: 'Creative Library', icon: 'book', advanced: true },
 ];
 
 function Studio({ store, env, initialRoute, onClose }) {
@@ -96,6 +98,7 @@ function Studio({ store, env, initialRoute, onClose }) {
     const advanced = AREAS.find(a => a.id === area && a.advanced);
 
     const goArea = (next, target = null) => {
+        if (env.leaveCreative?.() === false) return;
         if (!AREAS.some(a => a.id === next)) return;
         const p = store.get();
         if (target?.type === 'characters' || (!target && ['media', 'playtest'].includes(next))) {
@@ -277,13 +280,14 @@ function Studio({ store, env, initialRoute, onClose }) {
         env._toastTimer = setTimeout(() => setToast(null), t.ms ?? 4000);
     }), [env]);
 
-    const pending = project.proposals.filter(p => p.status === 'pending').length;
+    const reviews = inventory(project);
+    const pending = reviews.total;
     const handsFree = isHandsFree(project);
     const toggleMode = () => {
         store.update(p => ({ ...p, settings: { ...p.settings, aiMode: handsFree ? 'review' : 'auto' } }), 'AI mode');
         env.toast(`${handsFree ? 'Field suggestions wait in Inspector.' : 'AI field edits now apply directly.'} Adjust with AI always needs approval and never publishes.`, 'ok', 5000);
     };
-    const inspectorOpen = inspectorMode === 'open' || (inspectorMode === 'auto' && pending > 0);
+    const inspectorOpen = inspectorMode === 'open' || (inspectorMode === 'auto' && reviews.proposals.length > 0 && area !== 'creative');
     const setInspectorOpen = v => setInspectorMode((typeof v === 'function' ? v(inspectorOpen) : v) ? 'open' : 'closed');
     const openInspectorAt = tab => { setInspector(tab); setInspectorMode('open'); };
 
@@ -296,7 +300,7 @@ function Studio({ store, env, initialRoute, onClose }) {
             else if (inspectorOpen && matchMedia('(max-width: 1150px)').matches) {
                 setInspectorOpen(false);
                 document.querySelector('.cs-inspector-toggle')?.focus();
-            } else if (!e.target.closest?.('textarea, input, select, [contenteditable=true]')) onClose();
+            } else if (!e.target.closest?.('textarea, input, select, [contenteditable=true]') && env.leaveCreative?.() !== false) onClose();
         } else if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.closest?.('textarea, input')) {
             e.preventDefault();
             const l = store.undo();
@@ -323,7 +327,7 @@ function Studio({ store, env, initialRoute, onClose }) {
     return html`<div class="cs-studio" onKeyDown=${onKey} tabIndex="-1" role="application" aria-label="Creative Studio"
         onDragEnter=${onDragOver} onDragOver=${onDragOver} onDragLeave=${onDragLeave} onDrop=${onDrop}>
         <header class="cs-topbar">
-            <div class="cs-brand" title="Creative Studio 1.14.0"><${Icon} name="feather-pointed" /> Creative Studio <small class="cs-muted">1.14.0</small></div>
+            <div class="cs-brand" title="Creative Studio 1.15.0"><${Icon} name="feather-pointed" /> Creative Studio <small class="cs-muted">1.15.0</small></div>
             <${ProjectSwitcher} store=${store} env=${env} project=${project} />
             <div class="cs-spacer"></div>
             <div class="cs-topbar-right">
@@ -341,8 +345,8 @@ function Studio({ store, env, initialRoute, onClose }) {
                 <${Button} small icon="rotate-right" label="Redo" title=${store.canRedo() ? `Redo: ${store.peekRedo()} (Ctrl+Y)` : 'Nothing to redo'} disabled=${!store.canRedo()} onClick=${() => store.redo()} />
                 <//>
                 <button class=${cx('cs-save', `cs-save-${saveState.status}`)} title=${saveState.detail ?? 'Save project'} onClick=${env.saveNow}>${saveState.label}${saveState.status === 'error' && ' · Retry save'}</button>
-                <button class="cs-btn cs-btn-sm cs-inspector-toggle" title="Inspector (Alt+I)" aria-label="Inspector" aria-expanded=${inspectorOpen} onClick=${() => { if (narrow.matches) setLibraryOpen(false); setInspectorOpen(!inspectorOpen); }}><${Icon} name="table-columns" /></button>
-                <${Button} small icon="xmark" title="Close (Esc)" onClick=${onClose} />
+                <button class="cs-btn cs-btn-sm cs-inspector-toggle" title="Inspector (Alt+I)" aria-label=${pending ? `Inspector · ${pending} pending` : 'Inspector'} aria-expanded=${inspectorOpen} onClick=${() => { if (narrow.matches) setLibraryOpen(false); setInspectorOpen(!inspectorOpen); }}><${Icon} name="table-columns" />${pending || ''}</button>
+                <${Button} small icon="xmark" title="Close (Esc)" onClick=${() => env.leaveCreative?.() !== false && onClose()} />
             </div>
         </header>
         <div class="cs-navigation">

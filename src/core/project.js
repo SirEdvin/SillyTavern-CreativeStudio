@@ -4,6 +4,7 @@
 
 import { clone, uid, stableStringify, hashString } from './bytes.js';
 import { emptyCardV3 } from './card.js';
+import { emptyLibrary } from './creative.js';
 import { embeddedPath } from './charx.js';
 import { openingEntries, normalizeOpeningCard, reconcileOpeningCards, decorateOpeningCard, clearOpeningMedia } from './opening-illustrations.js';
 import { getPath, setPath, jsonDiff } from './diff.js';
@@ -48,6 +49,9 @@ export function createProject(name = 'Untitled project') {
         playtests: [],
         proposals: [],
         adjustmentChats: {},
+        creative: emptyLibrary(),
+        creativeReviews: [],
+        creativeEvidence: {},
         history: [],
         liveBackups: [],
         regexFixtures: [],
@@ -422,7 +426,9 @@ export function makeSnapshot(project, label = '', kind = 'manual') {
 
 /** Restore a snapshot, recording the restore in history (history itself is kept, not rolled back). */
 export function restoreSnapshot(current, snapshot) {
-    const restored = clone(snapshot.project);
+    const restored = migrateProject(snapshot.project);
+    if (restored.id !== current.id) throw Error('Snapshot belongs to another project');
+    restored.creativeReviews = current.creativeReviews ?? [];
     restored.history = current.history;
     restored.proposals = current.proposals;
     return logHistory({ ...restored, modified: now() }, { action: 'restore', summary: `Restored snapshot "${snapshot.label || snapshot.time}"` });

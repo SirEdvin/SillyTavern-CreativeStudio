@@ -203,6 +203,11 @@ async function fromPicture(scenario) {
     };
     const requests = [];
     const fields = { name: 'Iris', description: 'A green-eyed sailor.' };
+    // Wait for the intended boundary, not the speed of the browser's image codec.
+    async function until(ready, stage) {
+        for(let i=0;i<60&&!ready();i++) await tick();
+        check(ready(),`Portrait did not reach ${stage}`);
+    }
     ctx.chat = [{ mes: 'PRIVATE_CHAT' }];
     ctx.chatCompletionSettings = { chat_completion_source: 'deepseek' };
     ctx.getChatCompletionModel = () => 'deepseek-flash';
@@ -226,7 +231,7 @@ async function fromPicture(scenario) {
         const save = env.storage.saveMedia, pending = Promise.withResolvers();
         env.storage.saveMedia = async (...args) => { await pending.promise; return save(...args); };
         await click('From picture');
-        check($('.cs-ai-status')?.textContent.includes('Saving picture'), 'first upload not pending');
+        await until(()=>$('.cs-ai-status')?.textContent.includes('Saving picture'),'media save');
         HTMLInputElement.prototype.click = function () { this.dispatchEvent(new Event('cancel')); };
         await click('From picture');
         pending.resolve(); await tick();
@@ -260,12 +265,16 @@ async function fromPicture(scenario) {
         const timer = window.setTimeout;
         if (scenario === 'timeout') window.setTimeout = (fn, ms, ...args) => timer(fn, ms === 250000 ? 1 : ms, ...args);
         await click('From picture');
+        if(['cancel-save','switch-save','supersede','leave'].includes(scenario)) await until(()=>saves>0,'media save');
+        if(['cancel','switch'].includes(scenario)) await until(()=>sends>0,'request');
+        if(scenario==='timeout') await until(()=>active?.aborted,'timeout');
         window.setTimeout = timer;
         if (scenario === 'cancel' || scenario === 'cancel-save') await click(button('Cancel', '.cs-ai-status button'));
         if (scenario === 'switch' || scenario === 'switch-save') { store.reset(other); store.reset(source); }
         if (scenario === 'supersede') {
             service.sendRequest = async () => { sends++; throw Error('second request'); };
             await click('From picture');
+            await until(()=>sends===2,'second request');
         }
         if (scenario === 'leave') await click(button('Mira', '.cs-character-tile'));
         pending.resolve(); await tick();
@@ -286,6 +295,7 @@ async function fromPicture(scenario) {
         return;
     } else await click('From picture');
     HTMLInputElement.prototype.click = inputClick;
+    await until(()=>store.get().characters.length>source.characters.length,'character creation');
     check(requests.length === (scenario === 'repair' ? 2 : 1) && !f.calls.length && !f.unexpected.length && !ctx.characters.length, 'unexpected dispatch or publication');
     const { messages } = requests[0];
     check(messages.map(m => m.role).join() === 'system,user' && !/PRIVATE_CHAT|PRIVATE_CARD/.test(JSON.stringify(requests)), 'unrelated content');
@@ -305,6 +315,41 @@ async function fromPicture(scenario) {
 
 await tick();
 f.ready = true;
+if (location.search.startsWith('?boundaries=')) {
+    const {boundaries}=await import('./composition-boundaries.js');
+    await boundaries({f,store,kit,click,check,$,button,tick},new URLSearchParams(location.search).get('boundaries'));
+    check(!f.unexpected.length&&!f.closed,'Unexpected host request or dismissal');
+    document.title='PASS';
+}
+if (location.search==='?kotone') {
+    document.body.className=location.hash==='#light'?'light':'dark';
+    const {kotone}=await import('./kotone-tests.js');
+    await kotone({f,store,env,click,check,$,button,tick});
+    document.title='PASS';
+}
+if (location.search==='?creative') {
+    document.body.className=location.hash==='#light'?'light':'dark';
+    const {creativeShell}=await import('./creative-tests.js');
+    await creativeShell({store,kit,click,check,$,button,tick});
+    document.title='PASS';
+}
+if (location.search==='?reviews') {
+    const {withAdjustment}=await import('../../src/core/project.js');
+    const {save,pin}=await import('../../src/core/creative.js');
+    const voice={version:1,id:'p_voice',category:'Voice',revision:1,name:'Voice',text:'Kind'};
+    const base={version:1,id:'p_base',type:'Character',revision:1,name:'Kit',refs:[pin(voice)]};
+    const id=kit.id;
+    await click('Characters');await click($('.cs-character-tile'));
+    store.update(p=>({...withAdjustment(p,id,[],{projectId:p.id,characterId:id,request:'a',mode:'edit',changes:[{target:'name',before:'A',after:'B'}]}),
+        creative:[voice,base,{...voice,revision:2,text:'Update'}].reduce(save,p.creative),
+        proposals:[{id:'p',title:'Change',target:{type:'characters',id,path:'card.data.name'},before:'Kit',after:'New',status:'pending'}],
+        creativeReviews:[{projectId:p.id,kind:'extraction',owner:id,name:'Kit'},{projectId:p.id,kind:'adaptation',owner:base.id,name:'Kit',base:pin(base),rows:[{id:voice.id,category:'Voice',action:'Preserve',text:voice.text}]}]}));
+    await tick();
+    check(button('All (4)')&&button('Review extraction')&&!button('Review adaptation')&&button('Review adjustment'),'Selection scope');
+    await click('All (4)');check(button('Review adaptation')&&!$('.cs-insp-body .cs-empty'),'All scope');
+    await click('Review adaptation');check(!$('.cs-inspector')&&$('.cs-creative'),'owner uncovered');
+    document.title='PASS';
+}
 if (location.search.startsWith('?vision')) {
     await fromPicture(new URLSearchParams(location.search).get('vision') || 'success');
     document.title = 'PASS';

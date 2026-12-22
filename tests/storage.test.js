@@ -4,6 +4,29 @@ import { createStorage } from '../src/st/storage.js';
 import { createProject, newCharacter, upsertArtifact } from '../src/core/project.js';
 import { base64ToBytes, utf8Decode } from '../src/core/bytes.js';
 
+test('creative account queue guards ownership, conflicts and uncertain writes', async () => {
+    const {files,transport}=fakeServer();
+    let owner='a';
+    const storage=createStorage(transport), account=storage.creative(async()=>owner);
+    const original=await account.read();
+    const [a,b]=await Promise.allSettled([account.save(original,original.library),account.save(original,original.library)]);
+    assert.equal(a.value.revision,1);
+    assert.match(b.reason.message,/changed/);
+    const current=await account.read();
+    const upload=transport.upload;
+    transport.upload=async(...args)=>{await upload(...args);owner='b';};
+    await assert.rejects(account.save(current,current.library),/account/i);
+    owner='a';
+    const next=await account.read();
+    transport.upload=async(...args)=>{await upload(...args);transport.fetch=async()=>({ok:false,status:403});};
+    await assert.rejects(account.save(next,next.library),/unconfirmed/i);
+    await assert.rejects(account.read(),/403/);
+    transport.fetch=async()=>({ok:true,json:async()=>({version:1,revision:1,library:{}})});
+    await assert.rejects(account.read());
+    assert.equal(files.size,1);
+    assert.equal(next.library.version,1);
+});
+
 function fakeServer({ failUploads = false } = {}) {
     const files = new Map();
     const transport = {

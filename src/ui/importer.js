@@ -1,6 +1,7 @@
 // Bringing files into the studio: character cards (PNG, CHARX, JSON) and Creative Studio projects or bundles.
 // Every way in (Import card…, the tree's + menu, the folder menu, Ctrl+K, Open file…, dropping a file) ends up here.
 import { fileBytes } from './kit.js';
+import { isolateCreative } from '../core/creative-backup.js';
 import { saveMedia } from '../st/media.js';
 import { importCardFile } from '../core/cardio.js';
 import { detectImportKind, isStudioProjectFile } from '../core/bundle.js';
@@ -109,6 +110,7 @@ export function beginOpen(store, env, guard = () => {}) {
                 if (choice === 'retry') continue;
                 if (choice !== 'discard' && !(local && choice === 'local')) return false;
             }
+            if (env.leaveCreative?.() === false) return false;
             id = next.id;
             store.reset(next);
             await env.saveNow();
@@ -134,6 +136,7 @@ export async function openProjectBytes(store, env, bytes, fileName, request = be
         const copy = existing || !/^[a-zA-Z0-9_-]+$/.test(p.id);
         const id = copy ? `prj_${uid()}` : p.id;
         const chats = ownedAdjustmentChats(p, id);
+        const dropped=isolateCreative(p,id);
         const ignored = Object.keys(p.adjustmentChats ?? {}).length - Object.keys(chats).length;
         p.adjustmentChats = chats;
         if (copy) { p.id = id; p.name = `${p.name} (imported)`; }
@@ -141,6 +144,7 @@ export async function openProjectBytes(store, env, bytes, fileName, request = be
         delete p._loadedFrom;
         const opened = await request.replace(logHistory(p, { actor: 'import', action: 'import-project', summary: `Imported project from ${fileName}` }));
         if (!opened) return false;
+        if(dropped)env.toast(`Ignored ${dropped} invalid Creative Library review(s).`,'error');
         if (ignored) env.toast(`Ignored ${ignored} invalid editing conversation(s).`, 'error');
         else if (env.saveState().where === 'server') env.toast(`Opened “${p.name}”`, 'ok');
         return true;

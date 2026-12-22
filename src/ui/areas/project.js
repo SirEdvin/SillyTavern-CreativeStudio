@@ -146,7 +146,7 @@ function PublishModal({ store, env, project, onClose }) {
         } catch (e) { setResult({ error: e.message }); } finally { setBusy(false); }
     };
     return html`<${Modal} title="Private project backup" onClose=${onClose} wide footer=${html`<${Button} label="Close" onClick=${onClose} /><${Button} kind="primary" icon="box-archive" label="Build & download zip" onClick=${build} disabled=${busy} />`}>
-        <p>This private, re-importable ZIP can include history, editing conversations and pending changes. Share approved native cards and World Info files instead.</p>
+        <p>This private, re-importable ZIP can include history, editing conversations and pending changes, local editions, accepted revisions, card links and private evidence. Account links reopen disconnected. Share approved native cards and World Info files instead.</p>
         <div>The bundle holds SillyTavern-native files (cards, World Info, presets and templates, regex, Quick Reply sets), a <code>manifest.json</code> describing how they relate, a <code>README.md</code> with installation steps in order, and <code>project.studio.json</code> to reopen the project here.</div>
         ${health.length > 0 && html`<div class="cs-warn-text"><${Icon} name="triangle-exclamation" /> ${health.length} error(s) in the project. You can still publish; see Home → Project checks.</div>`}
         <div class="cs-grid">

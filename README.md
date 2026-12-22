@@ -103,6 +103,12 @@ Use `public/scripts/extensions/third-party/` instead to install it for every use
 
 <div align="center"><img src="docs/assets/divider.svg" width="520" alt="" /></div>
 
+## What’s new in 1.15.0
+
+Since 1.13.2, **Character Profiles** let you choose how Studio plans and writes a card. The **Creative Library** lets you choose who the character is. Keep reusable details in one project or share them across projects in your account. Review changes to shared material before adopting them.
+
+Start with a card and review its source passages, or build an identity by hand. Save a new interpretation without changing the original, then generate a separate playable draft when you’re ready. Share native cards and their linked World Info, not the private project backup. [Read about editions and backup safety](#creative-library).
+
 ## ✦ Start here
 
 Home gives you four starting points: **Import a card**, **From SillyTavern**, **Write a character**, and
@@ -134,6 +140,7 @@ details when you need them, then use **Export & use** to download a card or send
 | Edit a lorebook | **World** |
 | Edit presets, regex or STscript | **Advanced tools → Writing presets**, **Text cleanup** (regex), or **Quick Replies** (includes STscript) |
 | Choose how Studio writes a character | **Character Profiles** in Advanced tools; select a writer in the generator or on an existing character. |
+| Keep a character’s voice in a different setting | **Character tools → Decompose character…** to review one card, then **Advanced tools → Creative Library → Create adaptation…**. Use **From composition…** in Characters to draft a separate card. [How editions work](#creative-library) |
 | Edit the studio's AI instructions | **Advanced tools → AI instructions** |
 | Try a character before exporting | **Try a conversation**; select a character and connection, then **Start conversation** |
 
@@ -423,6 +430,20 @@ It goes through SillyTavern's own ComfyUI connection, so there's no CORS setup: 
 reach works. Prefer SillyTavern's Image Generation extension? Pick it instead. Sprites need ComfyUI.
 
 <div align="center"><img src="docs/assets/divider.svg" width="520" alt="" /></div>
+
+## Creative Library
+
+**Create adaptation…** on a project Character makes a reusable edition, not a playable card. An opening or situation defaults to Automatic (save a valid result); a dependent role, relationship, setting or species defaults to Reviewed. Override per operation, or choose Manual to edit offline. Preserve protects a fact; Adapt retains ancestry, Replace creates independent text, Remove excludes the fact and Add component supplies new material. Resolve conflicts and revise affected dependencies before saving. Inspector → Review → All resumes comparisons even in direct field mode.
+
+Open **Advanced tools → Creative Library**, Find or Help. This project saves with your draft; Account is shared across your projects. Promotion copies the selected dependency tree without relinking. A creative JSON package contains selected definitions and effective dependencies only (up to 256 definitions and 1 MB), not private evidence, excluded history, cards, drafts, connections or media. Read the actual writing before sharing. Import reuses matching revisions and copies conflicts unless you explicitly confirm an update.
+
+A **component** is one reusable piece of writing, such as a voice, habit or ability. A **composition** groups components and other compositions. Two Characters can share a Species without sharing their histories. Start with one Personality if that’s all you need. Names are labels: references use stable IDs and accepted revisions, not the latest similarly named item.
+
+**Share a card, not your workspace.** Generate card creates a new draft. Use **Export & use** separately for approved native JSON, PNG or CHARX and share the linked World Info file if needed. CHARX carries embedded assets. Native imports do not reconnect to your sources. In a bundle, same-name cards have numbered filenames; check their contents before installing.
+
+Keep the entire backup ZIP and `project.studio.json` private. They can contain source excerpts, writing plans, revisions, reviews and conversations. Opening a copy restores its own decisions and accepted snapshots, not your Account catalog. Use **Disconnected Account → Reconnect and compare Account** to review a match, or **Detach** to keep a local copy. If a snapshot is damaged, restore a good backup before reusing that composition; its playable card still works.
+
+Before upgrading, keep a private backup. To roll back, first export any new reusable definitions and playable cards. Restore the earlier extension and pre-upgrade backup; an older writer may drop new private fields. Leave the separate Account document intact. Restoring a project does not undo live SillyTavern changes.
 
 ## ✦ Already have characters?
 
@@ -730,7 +751,9 @@ Plain ES modules, no build step. The UI is Preact + htm, and zip handling is ffl
 npm test
 ```
 
-201 unit tests cover card formats (PNG chunks, V1/V2/V3, CHARX), the lorebook engine, the regex engine, presets,
+For the full Studio shell with synthetic services, run `npm run test:browser:serve`. Open `/tests/browser/studio.html?creative` for the responsive review checks or `/tests/browser/studio.html?kotone` for the apartment, temple and human editions. Append `#light` for light colors. Wait for the tab title `PASS`; the console lists the native files inspected by the Kotone test. Scripted answers test request boundaries and file contents, not roleplay quality.
+
+The Node tests cover card formats (PNG chunks, V1/V2/V3, CHARX), the lorebook engine, the regex engine, presets,
 STscript and Quick Reply analysis, bundles, playtests, the AI instructions and content levels, the AI gateway (routes, lenient JSON, repair, timeouts) and the
 generation pipeline, workflow guidance, draft persistence, and deletion/Undo behavior. A live suite runs inside a
 SillyTavern tab against its server and creates then removes `CSTEST_*` items. Run it on a separate local test

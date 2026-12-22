@@ -4,6 +4,7 @@
 // Fallback: an in-browser key/value cache (localforage/IndexedDB) when the server write fails.
 
 import { bytesToBase64, utf8Encode, clone } from '../core/bytes.js';
+import { creativeQueue } from './creative-account.js';
 import { migrateProject, makeSnapshot, linkedStAvatar } from '../core/project.js';
 
 const INDEX = 'cstudio-index.json';
@@ -27,13 +28,15 @@ export function createStorage(transport) {
     let indexMemo = null;
     let projectSaves = Promise.resolve();
 
-    async function readJson(name) {
+    async function readJson(name, strict = false) {
         const res = await transport.fetch(`user/files/${name}`);
         if (!res.ok) {
             if (res.status === 404) return null;
             throw new Error(`Failed to read ${name}: HTTP ${res.status}`);
         }
-        return res.json();
+        const doc = await res.json();
+        if (strict && doc === null) throw Error('Unreadable account library');
+        return doc;
     }
 
     async function writeJson(name, value) {
@@ -57,6 +60,7 @@ export function createStorage(transport) {
     return {
         /** The studio's copy of its own settings (see studio-settings.js). */
         readSettingsBackup: () => readJson('cstudio-settings.json'),
+        creative: creativeQueue(readJson, writeJson),
         writeSettingsBackup: value => writeJson('cstudio-settings.json', value),
         async listProjects() {
             const idx = await readIndex(true);

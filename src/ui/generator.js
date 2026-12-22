@@ -18,6 +18,7 @@ import { GENERATION_PRESETS } from '../core/workflow.js';
 
 /** Controllers of runs in flight, so any mounted view (or none) can cancel them. */
 const running = new Map();
+export const cancelGeneration = id => running.get(id)?.abort();
 
 export function makeRunTask(store, env, onStatus = () => {}) {
     return async (taskId, args, signal) => {

@@ -1,47 +1,50 @@
 // Inspector: pending AI proposals, provenance history, snapshots and live-ST backups.
 import { html, useState, useEffect, Tabs, Button, Icon, Empty, Badge, cx } from './kit.js';
 import { ProposalCard } from './proposals.js';
-import { pendingAdjustment, restoreSnapshot, findArtifact, artifactName, logHistory } from '../core/project.js';
+import { restoreSnapshot, findArtifact, artifactName, logHistory } from '../core/project.js';
+import { inventory } from '../core/creative-review.js';
 import { restoreCharacterBackup, restoreWorldBackup, saveStPreset, saveStQrSet, saveStGlobalRegex, saveStScopedRegex } from '../st/live.js';
 
-export function Inspector({ store, env, project, inspector, setInspector, selection, select, closeInspector }) {
-    const pending = project.proposals.filter(p => p.status === 'pending');
-    const adjustments = project.characters.filter(c => pendingAdjustment(project, c.id));
+export function Inspector({ store, env, project, inspector, setInspector, selection, select, closeInspector, setArea }) {
+    const reviews=inventory(project);
+    const open=r=>{closeInspector();setArea('creative',{type:r.kind,id:r.owner,tab:selection?.tab});};
     const tabs = [
-        { id: 'proposals', label: 'Review', icon: 'wand-magic-sparkles', badge: pending.length + adjustments.length },
+        { id: 'proposals', label: 'Review', icon: 'wand-magic-sparkles', badge: reviews.total },
         { id: 'history', label: 'History', icon: 'clock-rotate-left' },
         { id: 'snapshots', label: 'Snapshots', icon: 'camera' },
     ];
     return html`<aside class="cs-inspector" aria-label="Inspector">
         <${Tabs} tabs=${tabs} active=${inspector} onChange=${setInspector} />
         <div class="cs-insp-body">
-            ${inspector === 'proposals' && html`<${ProposalsPanel} adjustments=${adjustments} review=${id => { closeInspector(); select('characters', id, 'adjust'); }} store=${store} project=${project} selection=${selection} />`}
+            ${inspector === 'proposals' && html`<${ProposalsPanel} ...${reviews} open=${open} review=${id => { closeInspector(); select('characters', id, 'adjust'); }} store=${store} project=${project} selection=${selection} />`}
             ${inspector === 'history' && html`<${HistoryPanel} project=${project} selection=${selection} />`}
             ${inspector === 'snapshots' && html`<${SnapshotsPanel} store=${store} env=${env} project=${project} />`}
         </div>
     </aside>`;
 }
 
-function ProposalsPanel({ store, project, selection, adjustments, review }) {
+function ProposalsPanel({ store, project, selection, adjustments, review, creative, total, open }) {
+    if(selection?.type==='extraction') selection={...selection,type:'characters'};
     const [scope, setScope] = useState('selection');
     const [showDecided, setShowDecided] = useState(false);
     const shown = scope === 'selection' && selection
         ? adjustments.filter(c => selection.type === 'characters' && c.id === selection.id) : adjustments;
     let list = project.proposals.filter(p => showDecided || p.status === 'pending');
-    if (scope === 'selection' && selection) list = list.filter(p => p.target.type === selection.type && (!p.target.id || p.target.id === selection.id));
+    if (scope === 'selection' && selection) list = list.filter(p => p.target.type === selection.type && p.target.id === selection.id);
     list = [...list].reverse();
-    const pendingAll = project.proposals.filter(p => p.status === 'pending').length;
+    const rows=creative.filter(r=>scope==='all'||!selection||(selection.id===r.owner && (r.kind==='extraction'?selection.type==='characters':['creative','adaptation'].includes(selection.type))));
     return html`
         <div class="cs-row-between">
             <div class="cs-row">
                 <${Button} small label="Selection" ariaPressed=${scope === 'selection'} onClick=${() => setScope('selection')} disabled=${!selection} />
-                <${Button} small label=${`All (${pendingAll} proposals · ${adjustments.length} adjustments)`} ariaPressed=${scope === 'all' || !selection} onClick=${() => setScope('all')} />
+                <${Button} small label=${`All (${total})`} ariaPressed=${scope === 'all' || !selection} onClick=${() => setScope('all')} />
             </div>
             <label class="cs-toggle cs-small"><input type="checkbox" checked=${showDecided} onChange=${e => setShowDecided(e.currentTarget.checked)} /> decided</label>
         </div>
-        ${shown.map(c => html`<${Button} key=${c.id} label=${`Review adjustment · ${c.card.data.name}`} onClick=${() => review(c.id)} />`)}
+        ${rows.map(r=>html`<${Button} label=${`Review ${r.kind} · ${r.name} (${r.owner})`} onClick=${()=>open(r)} />`)}
+        ${shown.map(c => html`<${Button} key=${c.id} label=${`Review adjustment · ${c.card.data.name} (${c.id})`} onClick=${() => review(c.id)} />`)}
         ${list.length ? list.map(p => html`<${ProposalCard} key=${p.id} store=${store} project=${project} proposal=${p} />`)
-            : !shown.length && html`<${Empty} icon="wand-magic-sparkles" title="No pending reviews here">Field proposals and character adjustments appear here.</${Empty}>`}
+            : !shown.length && !rows.length && html`<${Empty} icon="wand-magic-sparkles" title="No pending reviews here">${total?'Choose All to see other decisions.':'No decisions waiting.'}</${Empty}>`}
     `;
 }
 

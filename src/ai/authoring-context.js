@@ -1,4 +1,5 @@
 import { precedingFields } from '../core/field-context.js';
+import { resolve, idOf, check } from '../core/creative.js';
 import { stableStringify, hashString } from '../core/bytes.js';
 import { authoringContent } from '../core/content.js';
 import { partsFor } from './authoring-library.js';
@@ -47,8 +48,40 @@ export function contributions(ctx, stage, targets, input) {
     return out.join('\n\n');
 }
 
+const uses = {
+    description:'Identity Appearance Physiology Abilities Background Affiliation',
+    personality:'Personality Preferences Voice Relationships',
+    scenario:'Situation Setting Background Relationships Affiliation',
+    first_mes:'Situation Voice Personality Relationships Setting',
+    mes_example:'Examples Voice Personality Preferences Relationships',
+    lore:'Setting Background Affiliation Abilities Physiology Relationships',
+};
+export function editionFacts(project,key,targets=[],idea='') {
+    const {facts,nodes}=resolve(project.creative,key);
+    const wanted=new Set(['Identity','Custom',...targets.flatMap(k=>uses[k]?.split(' ')??[])]);
+    const selected=new Set();
+    function include(node){
+        if(!node||selected.has(node.id))return;
+        selected.add(node.id);
+        for(const ref of [...node.requires??[],...node.refs??[]])include(nodes.find(n=>n.id===idOf(ref)));
+    }
+    // Detect explicit negations, not arbitrary prose contradictions. The picker also exposes the full comparison.
+    const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const brief=` ${normalize(idea)} `;
+    for(const fact of facts){
+        const text=normalize(fact.text);
+        if(idea.trim()&&text&&fact.category!=='Examples'){
+            const denied=text.match(/^(?:no|never|without|not) (.+)$/u)?.[1];
+            check(!['no','not','never','without','remove','exclude'].some(word=>brief.includes(` ${word} ${text} `))&&
+                !(denied&&brief.includes(` ${denied} `)&&!brief.includes(` ${text} `)),`Situation conflicts with ${fact.name}: ${fact.text}. Revise it or create an adaptation.`);
+        }
+        if(!targets.length||wanted.has(fact.category))include(fact);
+    }
+    return facts.filter(f=>selected.has(f.id)).map(({category,text,guidance})=>({category,text,guidance}));
+}
+
 export function planBasis(ch, writer) {
-    return hashString(stableStringify([ch.id,ch.card.data,ch.voiceDirection,ch.concept,ch.authoring,ch.remix,writer.revision,writer.values,writer.content]));
+    return hashString(stableStringify([ch.id,ch.card.data,ch.voiceDirection,ch.concept,ch.authoring,ch.remix,writer.revision,writer.values,writer.content,...(ch.edition?[ch.edition,ch.aiContextExcluded]:[])]));
 }
 
 export function compatiblePlan(ch, writer, args = {}) {

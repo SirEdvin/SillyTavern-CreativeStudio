@@ -3,6 +3,7 @@
 
 import { utf8Encode, utf8Decode, clone } from './bytes.js';
 import { exportCard } from './cardio.js';
+import { isolateCreative } from './creative-backup.js';
 import { isPng, readCardChunks } from './png.js';
 import { detectCardVersion } from './card.js';
 import { unzipSync } from '../../vendor/fflate.mjs';
@@ -91,6 +92,7 @@ export function buildBundle(project, opts = {}) {
     put('manifest.json', JSON.stringify(manifest, null, 2));
     put('README.md', readme(project, manifest, deps));
     const studio = clone(project);
+    isolateCreative(studio);
     studio.adjustmentChats = ownedAdjustmentChats(studio);
     studio.history = studio.history.slice(-500);
     put('project.studio.json', JSON.stringify(studio));
@@ -107,7 +109,7 @@ function readme(project, manifest, deps) {
     const L = [];
     L.push(`# ${project.name}`, '');
     if (project.premise) L.push(project.premise, '');
-    L.push(`Built with Creative Studio for SillyTavern ${manifest.target.version}. Private backup: project.studio.json includes history, editing conversations and pending changes. Share only approved native cards and World Info files. Install them in the order below.`, '');
+    L.push(`Built with Creative Studio for SillyTavern ${manifest.target.version}. Private backup: project.studio.json includes history, editing conversations, pinned writing, private evidence and pending changes. Share only approved native cards and World Info files. Install them in the order below.`, '');
     const by = t => manifest.entries.filter(e => e.type === t);
     let n = 1;
     if (by('preset').length) {

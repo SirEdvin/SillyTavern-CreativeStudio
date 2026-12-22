@@ -290,6 +290,79 @@ test('review fixes: discarding a run that painted a kept character\'s portrait l
 });
 
 import { registry } from '../src/ai/authoring-library.js';
+import {save,pin} from '../src/core/creative.js';
+function composed(overrides={},profile='living',texts=['Tea keeper','Clipped voice','Shrine library','Tea ceremony']){
+    const h=harness({'character.ideate':candidate,'character.greetings':{greetings:['A','B','C'].map(text=>({text,situation:text}))},...overrides});
+    const facts=texts.map((text,i)=>({version:1,revision:1,id:`p_f${i}`,category:['Identity','Voice','Background','Situation'][i]??'Custom',name:'Tea',text}));
+    const root={version:1,revision:1,id:'p_root',type:'Character',name:'Keeper',refs:facts.map(pin)};
+    h.project.creative=[...facts,root].reduce(save,h.project.creative);
+    h.project.premise='PRIVATE apartment';
+    const options={project:h.project,edition:pin(root),idea:'At noon',assignment:{id:`profile:studio-${profile}`},steps:['premise','concept','card','greetings','lore','polish']};
+    return {h,root,facts,options,run:newRun(options)};
+}
+test('one identity, distinct profile instructions, actual openings and linked lore for critique',async()=>{
+    for(const profile of ['living','short']){
+        const {h,run,root}=composed({},profile);
+        const r=await runPipeline({...h.opts,run});assert.equal(r.status,'done',JSON.stringify(r.steps));
+        assert.equal(h.calls.length,6);assert.equal(h.project.premise,'PRIVATE apartment');
+        const ch=h.project.characters[0];assert.equal(ch.edition,pin(root));assert.equal(ch.authoring.id,`profile:studio-${profile}`);
+        for(const {task,args:{prepared:{system,user}}} of h.calls){
+            assert.match(system,profile==='living'?/Living Character/:/Short Encounter/);
+            assert.match(user,/Tea keeper/);assert.doesNotMatch(system+user,/PRIVATE/);
+            if(task==='lore.structure')assert.match(user,/Shrine library/);else assert.match(user,/Clipped voice/);
+            if(task==='character.critique'){assert.match(user,/Alternate 3: C/);assert.match(user,/Smugglers land here/);}
+        }
+    }
+});
+test('resume the same draft and accepted voice, not an upstream revision',async()=>{
+    let failed=true;
+    const {h,run,facts,root}=composed({'character.greetings':()=>{
+        if(failed)throw Error('offline');return {greetings:['A','B','C'].map(text=>({text}))};
+    }});
+    const interrupted=await runPipeline({...h.opts,run});assert.equal(interrupted.status,'partial');
+    const before=h.project.characters[0], n=h.calls.length;
+    h.opts.update(p=>JSON.parse(JSON.stringify({...p,creative:save(p.creative,{...facts[1],revision:2,text:'NEW VOICE'})})));
+    failed=false;
+    const resume=retryable(h.project.generationRuns.at(-1));
+    const edited=structuredClone(resume);edited.state.idea='Changed';
+    assert.equal((await runPipeline({...h.opts,run:edited})).status,'partial');assert.equal(h.calls.length,n);
+    const result=await runPipeline({...h.opts,run:resume});assert.equal(result.status,'done',JSON.stringify(result.steps));
+    assert.deepEqual(h.calls.slice(n).map(c=>c.task),['character.greetings','character.critique']);
+    assert.match(h.calls[n].args.prepared.user,/Clipped voice/);assert.doesNotMatch(h.calls[n].args.prepared.user,/NEW VOICE/);
+    const [ch]=h.project.characters;assert.equal(h.project.characters.length,1);assert.equal(ch.id,before.id);
+    assert.equal(ch.edition,pin(root));assert.equal(ch.card.data.description,before.card.data.description);
+});
+test('late openings never attach after replacement, cancellation, project or edition change',async()=>{
+    for(const kind of ['namesake','cancel','project','edition']){
+        const ac=new AbortController();
+        const {h,root,run}=composed({'character.greetings':()=>{
+            if(kind==='cancel')ac.abort();
+            if(kind==='namesake')h.project.characters[0].id='other';
+            if(kind==='project')h.project.id='other';
+            if(kind==='edition')h.project.creative=save(h.project.creative,{...root,revision:2});
+            return {greetings:['A','B','C'].map(text=>({text}))};
+        }});
+        const r=await runPipeline({...h.opts,run,signal:ac.signal});assert.notEqual(r.status,'done');
+        assert.deepEqual(h.project.characters[0].card.data.alternate_greetings,[]);
+        assert.ok(h.project.creative.snapshots[pin(root)]);assert.ok(h.project.characters[0].card.data.description);
+    }
+});
+test('gap jobs and retries omit unrelated private text',async()=>{
+    const {h,run}=composed({'character.expand':a=>a.only?undefined:{fields:{description:'keeper'}}});
+    h.project.creativeEvidence={secret:'EVIDENCE'};
+    await runPipeline({...h.opts,run});
+    const gap=h.calls.find(c=>c.args.only);
+    assert.match(gap.args.prepared.user,/Clipped voice/);
+    for(const c of h.calls)assert.doesNotMatch(JSON.stringify(c.args.prepared),/EVIDENCE|PRIVATE apartment/);
+});
+test('invalid edition input stops locally',async()=>{
+    assert.throws(()=>composed({},'adult'),/requires Adult/);
+    for(const oversized of [false,true]){
+        const {h,options}=composed({},'short',oversized?Array(6).fill('x'.repeat(11000)):undefined);
+        const r=await runPipeline({...h.opts,run:newRun({...options,idea:oversized?'':'Without clipped voice.'})});
+        assert.match(r.steps.premise.error,oversized?/60000/:/conflicts/);assert.equal(h.calls.length,0);
+    }
+});
 import { prepareTask } from '../src/ai/tasks.js';
 import { compatiblePlan } from '../src/ai/authoring-context.js';
 import { resolveAuthoring } from '../src/ai/authoring-context.js';
