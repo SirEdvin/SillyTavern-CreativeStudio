@@ -33,13 +33,16 @@ export function Adaptation(props){
             <div><strong>After</strong>
                 ${source?input('Decision '+(i+1),x.action,action=>edit({action,text:['Preserve','Suggest'].includes(action)?source.text:x.text}),review||manual?actions:['Suggest',...actions]):input('Category '+(i+1),x.category,category=>edit({category}),categories)}
                 ${modify?input('Result '+(i+1),x.text,text=>edit({text}),true):html`<p>${x.action==='Remove'?'Removed':source?.text}</p>`}
-                ${!source&&action('Drop addition',()=>update({rows:rows.filter(y=>y!==x)}))}
+                ${!source&&action('Drop addition '+(i+1),()=>update({rows:rows.filter(y=>y!==x)}))}
             </div></div>
             ${x.reason&&html`<p>${x.authored?'Authored · original reason':'Proposed reason'}: ${x.reason}</p>`}
             ${x.conflict&&html`<div tabindex="-1" data-conflict=${i} role="alert">Conflict: ${x.conflict}. Revise or explicitly confirm your choice. ${action('Confirm decision '+(i+1),()=>edit({conflict:''}))}</div>`}
         </article>`;
     }
     function submit(){
+        if(!plan.name.trim()||plan.name.length>120)return op.reveal('Enter an edition name up to 120 characters.','[aria-label="Edition name"]');
+        const empty=rows.findIndex(x=>['Add','Adapt','Replace'].includes(x.action)&&!x.text.trim());
+        if(empty>=0)return op.reveal('Write a result or change this decision.',`[aria-label="Result ${empty+1}"]`);
         const invalid=rows.findIndex(x=>x.conflict);
         if(invalid>=0)return op.reveal('Resolve the conflict first.',`[data-conflict="${invalid}"]`);
         if(!manual&&!review&&!plan.target.trim())return op.reveal('Describe the target first.','[aria-label="Target"]');

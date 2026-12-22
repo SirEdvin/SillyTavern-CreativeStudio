@@ -49,9 +49,9 @@ export function Extraction(props){
             ${input('Claim '+(i+1),x.text,text=>replace({...x,text,authored:true}),true)}
             <div class="cs-creative-grid">${input('Category '+(i+1),x.category,category=>replace({...x,category,authored:true}),categories)}
             ${input('Destination '+(i+1),x.destination,destination=>replace({...x,destination}),[...destinations,'Reject'])}</div>
-            ${action('Split',()=>replace({...x,authored:true},{...x,id:uid('p'),text:'',authored:true}))}
-            ${prev&&action('Merge with previous',()=>edit([...r.rows.slice(0,i-1),{...prev,text:prev.text+'\n'+x.text,authored:true,evidence:[...prev.evidence,...x.evidence]},...r.rows.slice(i+1)]))}
-            ${action('Re-extract passages',()=>extract(x),!x.evidence.some(e=>e.quote))}
+            ${action(`Split claim ${i+1}`,()=>replace({...x,authored:true},{...x,id:uid('p'),text:'',authored:true}))}
+            ${prev&&action(`Merge claim ${i+1} with previous`,()=>edit([...r.rows.slice(0,i-1),{...prev,text:prev.text+'\n'+x.text,authored:true,evidence:[...prev.evidence,...x.evidence]},...r.rows.slice(i+1)]))}
+            ${action(`Re-extract passages for claim ${i+1}`,()=>extract(x),!x.evidence.some(e=>e.quote))}
         </article>`;
     }
     return html`<section class="cs-area-body cs-creative">

@@ -305,6 +305,12 @@ async function fromPicture(scenario) {
 
 await tick();
 f.ready = true;
+if (location.search==='?creative') {
+    document.body.className=location.hash==='#light'?'light':'dark';
+    const {creativeShell}=await import('./creative-tests.js');
+    await creativeShell({store,kit,click,check,$,button,tick});
+    document.title='PASS';
+}
 if (location.search==='?reviews') {
     const {withAdjustment}=await import('../../src/core/project.js');
     const {save,pin}=await import('../../src/core/creative.js');

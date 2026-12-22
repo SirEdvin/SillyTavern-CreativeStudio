@@ -331,6 +331,7 @@ body.cs-studio-open #top-bar { visibility: hidden; }
 .cs-ai-box { display: flex; flex-direction: column; gap: 6px; border: 1px solid color-mix(in srgb, var(--cs-em) 45%, var(--cs-line)); border-radius: var(--cs-radius); padding: 6px 8px; background: color-mix(in srgb, var(--cs-em) 6%, transparent); }
 .cs-ai-status { font-size: 0.85em; color: var(--cs-dim); display: flex; gap: 6px; align-items: center; }
 .cs-spin { animation: cs-spin 1s linear infinite; display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .cs-spin { animation: none; } }
 @keyframes cs-spin { to { transform: rotate(360deg); } }
 
 /* --- Candidate cards (ideation) --- */
@@ -676,6 +677,10 @@ body.cs-studio-open #top-bar { visibility: hidden; }
 .cs-creative-grid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); }
 .cs-creative .cs-def { justify-content:flex-start; text-align:start; }
 .cs-creative p { white-space:pre-wrap; }
+.cs-creative input[type=file] { max-width:100%; }
+.cs-creative :is(textarea, select, button, [data-conflict]) { scroll-margin-block:12px; }
+.cs-creative textarea { overflow-wrap:anywhere; resize:vertical; }
+.cs-modal:has(.cs-creative) .cs-modal-head { overflow-wrap:anywhere; }
 .cs-creative [role=alert] { border-inline-start:4px solid var(--cs-warn); padding:10px; }
 .cs-creative :focus-visible { outline:2px solid var(--cs-accent); outline-offset:2px; }
 .cs-brand { font-size: 15px; }
