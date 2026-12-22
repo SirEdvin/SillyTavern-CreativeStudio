@@ -21,6 +21,32 @@ test('promotion closure, shared dependencies, independent copy and deletion',()=
     assert.equal(a.snapshots[voice].text,'Kind');
     assert.equal(P.install(l,pack(),'p','cancel'),l);
 });
+test('collection constraints follow copied IDs, not unrelated destination items',()=>{
+    const other={...d,id:'p_other',text:'Loud',incompatible:[d.id,'p_flat']};
+    const src=C.save(l,other), pkg=P.pack(src,[C.pin(other),C.pin(d)]);
+    assert.deepEqual(pkg.items.find(x=>x.id===other.id).incompatible,[d.id]);
+    for(const [scope,target] of [['a',C.emptyLibrary()],['p',C.save(C.emptyLibrary(),{...d,text:'Different'})]]){
+        const installed=P.install(target,pkg,scope);
+        const pair=P.entries(installed).filter(x=>x.text!=='Different');
+        assert.throws(()=>C.save(installed,{...one,id:scope+'_test',refs:pair.map(C.pin)}),/incompatible/);
+    }
+});
+test('export prunes an empty inherited branch without exporting its excluded fact',()=>{
+    const root={...one,refs:[C.pin(species),l.heads.p_flat],decisions:[{target:d.id,use:null}]};
+    const src=C.save(l,{...root,revision:2});
+    const pkg=P.pack(src,[src.heads.p_one]);
+    assert.deepEqual(pkg.items.map(x=>x.id),['p_flat','p_one']);
+});
+test('a remapped dependency forks its consumers without retargeting the existing roots',()=>{
+    const target=C.save(l,{...d,revision:2,text:'Updated'});
+    const result=P.install(target,pack(),'p');
+    assert.deepEqual(result.heads.p_one,target.heads.p_one);
+    const copies=P.entries(result).filter(x=>x.type==='Character'&&!target.heads[x.id]);
+    assert.equal(copies.length,2);
+    assert.equal(copies[0].refs[0],copies[1].refs[0]);
+    assert.notEqual(copies[0].refs[0],target.heads.p_s);
+    assert.equal(C.resolve(result,C.pin(copies[0])).facts[0].text,'Kind');
+});
 test('package conflict options, correct remapping and atomic validation',()=>{
     assert.deepEqual(P.install(l,pack(),'p'),l);
     const conflict=C.save(C.emptyLibrary(),{...d,text:'different'});

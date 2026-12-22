@@ -31,10 +31,10 @@ export function remove(lib,key) {
 
 // Materialize just effective edges: never carry an excluded source or private ancestry.
 export function pack(lib, roots) {
+    check(roots.length>0&&roots.length<=256,'Choose 1–256 definitions');
     const items=new Map();
+    const ids=new Set(roots.flatMap(k=>resolve(lib,k).nodes.map(d=>d.id)));
     const selected=roots.map(key=>{
-        const {nodes}=resolve(lib,key);
-        const ids=new Set(nodes.map(d=>d.id));
         const visit=(k,rules)=>{
             const id=idOf(k);
             if(rules.has(id)) {
@@ -46,10 +46,15 @@ export function pack(lib, roots) {
             const next=new Map(rules);
             for(const r of decisions??[]) if(!next.has(r.target)) next.set(r.target,r.use);
             for(const field of ['refs','requires']) if(d[field]) d[field]=d[field].map(x=>visit(x,next)).filter(Boolean);
+            if(d.type&&!d.refs.length){
+                if(!d.requires?.length)return null;
+                d.refs=[...d.requires];
+            }
             if(decisions) d.decisions=[];
             if(d.incompatible) d.incompatible=d.incompatible.filter(x=>ids.has(x));
             const out=pin(d);
             items.set(out,d);
+            check(items.size<=256,'Package exceeds 256 definitions');
             return out;
         };
         return visit(key,new Map());
@@ -77,15 +82,40 @@ export function install(lib,pkg,scope,mode='reuse') {
     if(mode==='cancel') return lib;
     check(['p','a'].includes(scope) && ['reuse','copy','update'].includes(mode),'Choose destination');
     const source=unpack(pkg), mapped=new Map();
+    // Incompatibilities can point forward or in both directions. Allocate copies before rewriting pins.
+    const copies=new Map(), byId=new Map(), items=Object.entries(source.snapshots);
+    for(const [k,d] of items){
+        const old=lib.heads[d.id], versions=byId.get(d.id)??[];
+        if(mode==='copy'||d.id[0]!==scope||versions.some(v=>!copies.has(v))||(old&&old!==k&&mode!=='update'))copies.set(k,uid(scope));
+        byId.set(d.id,[...versions,k]);
+    }
+    // An otherwise identical parent needs its own copy when a child is remapped.
+    if(mode==='reuse'){
+        let count;
+        do{
+            count=copies.size;
+            for(const [k,d] of items)if(!copies.has(k)&&lib.heads[d.id]===k){
+                const edges=[...d.refs??[],...d.requires??[],...(d.incompatible??[]).flatMap(id=>byId.get(id)??[])];
+                if(edges.some(v=>copies.has(v)))copies.set(k,uid(scope));
+            }
+        }while(count!==copies.size);
+    }
     let next=lib;
     function add(k) {
         if(mapped.has(k)) return mapped.get(k);
         const d={...snapshot(source,k)};
         for(const field of ['refs','requires']) if(d[field]) d[field]=d[field].map(add);
+        if(d.incompatible)d.incompatible=d.incompatible.flatMap(id=>{
+            check(byId.has(id),'Unknown incompatible definition');
+            return byId.get(id).map(v=>copies.get(v)??id);
+        });
         const old=next.heads[d.id];
-        if(mode==='copy'||d.id[0]!==scope||(old && old!==pin(d) && mode!=='update')) {
-            d.id=uid(scope);d.revision=1;
-        } else if(old && old!==pin(d)) d.revision=snapshot(next,old).revision+1;
+        if(copies.has(k)){
+            d.id=copies.get(k);d.revision=1;
+        } else if(old && old!==pin(d)) {
+            check(mode==='update','Review changed dependencies');
+            d.revision=snapshot(next,old).revision+1;
+        }
         next=save(next,d);
         mapped.set(k,pin(d));
         return pin(d);
